@@ -21,7 +21,6 @@ import android.widget.Toast;
 import com.unity3d.ads.InitializationConfiguration;
 import com.unity3d.ads.InitializationListener;
 import com.unity3d.ads.UnityAds;
-import com.unity3d.ads.UnityAdsError;
 import com.unity3d.services.banners.BannerErrorInfo;
 import com.unity3d.services.banners.BannerView;
 import com.unity3d.services.banners.UnityBannerSize;
@@ -38,17 +37,24 @@ public class MainActivity extends Activity {
     private Button torchButton;
     private TextView statusText;
     private FrameLayout bannerContainer;
+    private TextView bannerStatusText;
     private BannerView bannerView;
 
     private final BannerView.IListener bannerListener = new BannerView.IListener() {
         @Override
         public void onBannerLoaded(BannerView bannerAdView) {
             Log.d("UnityAds", "Banner loaded.");
+            runOnUiThread(() -> bannerStatusText.setVisibility(View.GONE));
         }
 
         @Override
         public void onBannerFailedToLoad(BannerView bannerAdView, BannerErrorInfo errorInfo) {
-            Log.e("UnityAds", "Banner failed: " + errorInfo.errorMessage);
+            String message = errorInfo == null ? "Unknown error" : errorInfo.errorMessage;
+            Log.e("UnityAds", "Banner failed: " + message);
+            runOnUiThread(() -> {
+                bannerStatusText.setText("Ad unavailable: " + message);
+                bannerStatusText.setVisibility(View.VISIBLE);
+            });
         }
 
         @Override
@@ -127,13 +133,21 @@ public class MainActivity extends Activity {
         content.addView(footer, footerParams);
 
         bannerContainer = new FrameLayout(this);
-        bannerContainer.setBackgroundColor(Color.rgb(13, 18, 30));
-        root.addView(bannerContainer, new LinearLayout.LayoutParams(-1, dp(50)));
+        bannerContainer.setBackgroundColor(Color.rgb(35, 45, 65));
+        bannerStatusText = new TextView(this);
+        bannerStatusText.setText("Loading ad...");
+        bannerStatusText.setTextColor(Color.WHITE);
+        bannerStatusText.setTextSize(12);
+        bannerStatusText.setGravity(Gravity.CENTER);
+        bannerContainer.addView(bannerStatusText,
+                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(bannerContainer, new LinearLayout.LayoutParams(-1, dp(60)));
 
         setContentView(root);
     }
 
     private void initializeUnityAds() {
+        bannerStatusText.setText("Connecting to ads...");
         InitializationConfiguration configuration =
                 new InitializationConfiguration.Builder(UNITY_GAME_ID)
                         .withContext(getApplicationContext())
@@ -143,9 +157,14 @@ public class MainActivity extends Activity {
         InitializationListener listener = error -> {
             if (error == null) {
                 Log.d("UnityAds", "Unity Ads initialized.");
-                runOnUiThread(this::loadBannerAd);
+                runOnUiThread(() -> {
+                    bannerStatusText.setText("Loading ad...");
+                    loadBannerAd();
+                });
             } else {
-                Log.e("UnityAds", "Initialization failed: " + error.getMessage());
+                String message = error.getMessage();
+                Log.e("UnityAds", "Initialization failed: " + message);
+                runOnUiThread(() -> bannerStatusText.setText("Ads init failed: " + message));
             }
         };
         UnityAds.initialize(configuration, listener);
@@ -159,9 +178,8 @@ public class MainActivity extends Activity {
         }
         bannerView = new BannerView(this, BANNER_PLACEMENT_ID, new UnityBannerSize(320, 50));
         bannerView.setListener(bannerListener);
-        bannerContainer.removeAllViews();
-        bannerContainer.addView(bannerView,
-                new FrameLayout.LayoutParams(-1, dp(50), Gravity.CENTER));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(320), dp(50), Gravity.CENTER);
+        bannerContainer.addView(bannerView, params);
         bannerView.load();
     }
 
