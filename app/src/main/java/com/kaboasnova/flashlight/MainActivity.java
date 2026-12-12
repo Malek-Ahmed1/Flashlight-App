@@ -18,20 +18,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.unity3d.ads.BannerAd;
-import com.unity3d.ads.BannerLoadConfiguration;
-import com.unity3d.ads.BannerLoadListener;
-import com.unity3d.ads.BannerSize;
 import com.unity3d.ads.InitializationConfiguration;
 import com.unity3d.ads.InitializationListener;
 import com.unity3d.ads.UnityAds;
 import com.unity3d.ads.UnityAdsError;
+import com.unity3d.services.banners.BannerErrorInfo;
+import com.unity3d.services.banners.BannerView;
+import com.unity3d.services.banners.UnityBannerSize;
 
 public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
     private static final String UNITY_GAME_ID = "800526400";
     private static final String BANNER_PLACEMENT_ID = "BP_Banner_Android";
-    // Keep test mode enabled while testing. Change to false only for a release build.
     private static final boolean UNITY_TEST_MODE = true;
 
     private CameraManager cameraManager;
@@ -40,7 +38,34 @@ public class MainActivity extends Activity {
     private Button torchButton;
     private TextView statusText;
     private FrameLayout bannerContainer;
-    private BannerAd bannerAd;
+    private BannerView bannerView;
+
+    private final BannerView.IListener bannerListener = new BannerView.IListener() {
+        @Override
+        public void onBannerLoaded(BannerView bannerAdView) {
+            Log.d("UnityAds", "Banner loaded.");
+        }
+
+        @Override
+        public void onBannerFailedToLoad(BannerView bannerAdView, BannerErrorInfo errorInfo) {
+            Log.e("UnityAds", "Banner failed: " + errorInfo.errorMessage);
+        }
+
+        @Override
+        public void onBannerClick(BannerView bannerAdView) {
+            Log.d("UnityAds", "Banner clicked.");
+        }
+
+        @Override
+        public void onBannerShown(BannerView bannerAdView) {
+            Log.d("UnityAds", "Banner shown.");
+        }
+
+        @Override
+        public void onBannerLeftApplication(BannerView bannerAdView) {
+            Log.d("UnityAds", "Banner opened external application.");
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -118,7 +143,7 @@ public class MainActivity extends Activity {
         InitializationListener listener = error -> {
             if (error == null) {
                 Log.d("UnityAds", "Unity Ads initialized.");
-                loadBannerAd();
+                runOnUiThread(this::loadBannerAd);
             } else {
                 Log.e("UnityAds", "Initialization failed: " + error.getMessage());
             }
@@ -126,29 +151,18 @@ public class MainActivity extends Activity {
         UnityAds.initialize(configuration, listener);
     }
 
+    @SuppressWarnings("deprecation")
     private void loadBannerAd() {
-        BannerLoadConfiguration configuration =
-                new BannerLoadConfiguration.Builder(
-                        BANNER_PLACEMENT_ID, new BannerSize(320, 50))
-                        .build();
-
-        BannerLoadListener listener = (loadedAd, error) -> {
-            if (loadedAd != null) {
-                bannerAd = loadedAd;
-                runOnUiThread(() -> {
-                    bannerContainer.removeAllViews();
-                    View adView = bannerAd.getView();
-                    if (adView != null) {
-                        bannerContainer.addView(adView,
-                                new FrameLayout.LayoutParams(-2, -1, Gravity.CENTER));
-                    }
-                });
-            } else {
-                Log.e("UnityAds", "Banner load failed: "
-                        + (error == null ? "unknown error" : error.getMessage()));
-            }
-        };
-        BannerAd.load(configuration, listener);
+        if (bannerView != null) {
+            bannerContainer.removeView(bannerView);
+            bannerView.destroy();
+        }
+        bannerView = new BannerView(this, BANNER_PLACEMENT_ID, new UnityBannerSize(320, 50));
+        bannerView.setListener(bannerListener);
+        bannerContainer.removeAllViews();
+        bannerContainer.addView(bannerView,
+                new FrameLayout.LayoutParams(-1, dp(50), Gravity.CENTER));
+        bannerView.load();
     }
 
     private void findFlashCamera() {
@@ -214,6 +228,15 @@ public class MainActivity extends Activity {
             } catch (CameraAccessException | RuntimeException ignored) { }
         }
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bannerView != null) {
+            bannerView.destroy();
+            bannerView = null;
+        }
+        super.onDestroy();
     }
 
     private int dp(int value) {
