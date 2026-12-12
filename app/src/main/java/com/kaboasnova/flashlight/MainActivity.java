@@ -9,20 +9,38 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.unity3d.ads.BannerAd;
+import com.unity3d.ads.BannerLoadConfiguration;
+import com.unity3d.ads.BannerLoadListener;
+import com.unity3d.ads.BannerSize;
+import com.unity3d.ads.InitializationConfiguration;
+import com.unity3d.ads.InitializationListener;
+import com.unity3d.ads.UnityAds;
+import com.unity3d.ads.UnityAdsError;
+
 public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
+    private static final String UNITY_GAME_ID = "800526400";
+    private static final String BANNER_PLACEMENT_ID = "BP_Banner_Android";
+    // Keep test mode enabled while testing. Change to false only for a release build.
+    private static final boolean UNITY_TEST_MODE = true;
+
     private CameraManager cameraManager;
     private String cameraId;
     private boolean isTorchOn = false;
     private Button torchButton;
     private TextView statusText;
+    private FrameLayout bannerContainer;
+    private BannerAd bannerAd;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,14 +52,19 @@ public class MainActivity extends Activity {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
+        initializeUnityAds();
     }
 
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(24), dp(24), dp(24), dp(24));
         root.setBackgroundColor(Color.rgb(13, 18, 30));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(24), dp(24), dp(24), dp(24));
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
         TextView title = new TextView(this);
         title.setText("KABOAS NOVA");
@@ -49,7 +72,7 @@ public class MainActivity extends Activity {
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         title.setLetterSpacing(0.12f);
-        root.addView(title, new LinearLayout.LayoutParams(-1, dp(60)));
+        content.addView(title, new LinearLayout.LayoutParams(-1, dp(60)));
 
         statusText = new TextView(this);
         statusText.setText("FLASHLIGHT IS OFF");
@@ -58,7 +81,7 @@ public class MainActivity extends Activity {
         statusText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(64));
         statusParams.topMargin = dp(24);
-        root.addView(statusText, statusParams);
+        content.addView(statusText, statusParams);
 
         torchButton = new Button(this);
         torchButton.setText("TURN ON");
@@ -66,7 +89,7 @@ public class MainActivity extends Activity {
         torchButton.setAllCaps(false);
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, dp(64));
         buttonParams.setMargins(dp(12), dp(24), dp(12), dp(12));
-        root.addView(torchButton, buttonParams);
+        content.addView(torchButton, buttonParams);
         torchButton.setOnClickListener(v -> toggleTorch());
 
         TextView footer = new TextView(this);
@@ -76,9 +99,56 @@ public class MainActivity extends Activity {
         footer.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, dp(48));
         footerParams.topMargin = dp(24);
-        root.addView(footer, footerParams);
+        content.addView(footer, footerParams);
+
+        bannerContainer = new FrameLayout(this);
+        bannerContainer.setBackgroundColor(Color.rgb(13, 18, 30));
+        root.addView(bannerContainer, new LinearLayout.LayoutParams(-1, dp(50)));
 
         setContentView(root);
+    }
+
+    private void initializeUnityAds() {
+        InitializationConfiguration configuration =
+                new InitializationConfiguration.Builder(UNITY_GAME_ID)
+                        .withContext(getApplicationContext())
+                        .withTestMode(UNITY_TEST_MODE)
+                        .build();
+
+        InitializationListener listener = error -> {
+            if (error == null) {
+                Log.d("UnityAds", "Unity Ads initialized.");
+                loadBannerAd();
+            } else {
+                Log.e("UnityAds", "Initialization failed: " + error.getMessage());
+            }
+        };
+        UnityAds.initialize(configuration, listener);
+    }
+
+    private void loadBannerAd() {
+        BannerLoadConfiguration configuration =
+                new BannerLoadConfiguration.Builder(
+                        BANNER_PLACEMENT_ID, new BannerSize(320, 50))
+                        .build();
+
+        BannerLoadListener listener = (loadedAd, error) -> {
+            if (loadedAd != null) {
+                bannerAd = loadedAd;
+                runOnUiThread(() -> {
+                    bannerContainer.removeAllViews();
+                    View adView = bannerAd.getView();
+                    if (adView != null) {
+                        bannerContainer.addView(adView,
+                                new FrameLayout.LayoutParams(-2, -1, Gravity.CENTER));
+                    }
+                });
+            } else {
+                Log.e("UnityAds", "Banner load failed: "
+                        + (error == null ? "unknown error" : error.getMessage()));
+            }
+        };
+        BannerAd.load(configuration, listener);
     }
 
     private void findFlashCamera() {
@@ -144,6 +214,15 @@ public class MainActivity extends Activity {
             } catch (CameraAccessException | RuntimeException ignored) { }
         }
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bannerAd != null) {
+            bannerAd.destroy();
+            bannerAd = null;
+        }
+        super.onDestroy();
     }
 
     private int dp(int value) {
