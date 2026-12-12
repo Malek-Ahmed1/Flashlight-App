@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
     private static final String UNITY_GAME_ID = "800526400";
     private static final String BANNER_PLACEMENT_ID = "BP_Banner_Android";
-    private static final boolean UNITY_TEST_MODE = true;
+    private static final boolean UNITY_TEST_MODE = false;
 
     private CameraManager cameraManager;
     private String cameraId;
