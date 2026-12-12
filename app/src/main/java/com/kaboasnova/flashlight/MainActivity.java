@@ -1,5 +1,7 @@
 package com.kaboasnova.flashlight;
 
+// Rebuild trigger: regenerate the APK with the current production configuration.
+
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
