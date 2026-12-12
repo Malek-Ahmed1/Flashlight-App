@@ -216,15 +216,6 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
-    @Override
-    protected void onDestroy() {
-        if (bannerAd != null) {
-            bannerAd.destroy();
-            bannerAd = null;
-        }
-        super.onDestroy();
-    }
-
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
