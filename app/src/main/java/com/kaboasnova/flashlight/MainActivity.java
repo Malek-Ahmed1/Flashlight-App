@@ -195,7 +195,7 @@ public class MainActivity extends Activity {
             if (compactDetail.length() > 72) {
                 compactDetail = compactDetail.substring(0, 69) + "...";
             }
-            message += "\\n" + compactDetail;
+            message += "\n" + compactDetail;
             bannerStatusText.setTextSize(10);
             bannerStatusText.setMaxLines(3);
         } else {
