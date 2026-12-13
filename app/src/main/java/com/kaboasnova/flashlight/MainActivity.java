@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         content.addView(statusText, statusParams);
 
         adStatusText = new TextView(this);
-        adStatusText.setText("AD: CHECKING AVAILABILITY...");
+        adStatusText.setText("AD: CHECKING START.IO TEST INVENTORY...");
         adStatusText.setTextColor(Color.GRAY);
         adStatusText.setTextSize(12);
         adStatusText.setGravity(Gravity.CENTER);
