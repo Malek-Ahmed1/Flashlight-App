@@ -18,6 +18,7 @@ import android.widget.Toast;
 
 import com.startapp.sdk.adsbase.Ad;
 import com.startapp.sdk.adsbase.StartAppAd;
+import com.startapp.sdk.adsbase.StartAppSDK;
 import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 
@@ -34,6 +35,7 @@ public class MainActivity extends Activity {
 
     private Button torchButton;
     private TextView statusText;
+    private TextView adStatusText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,6 +43,10 @@ public class MainActivity extends Activity {
         cameraManager = (CameraManager) getSystemService(CAMERA_SERVICE);
         buildScreen();
         findFlashCamera();
+
+        // Enable Start.io test inventory while validating the integration.
+        StartAppSDK.setTestAdsEnabled(true);
+        Log.i(TAG, "Start.io test ads enabled.");
 
         if (cameraId == null) {
             statusText.setText("This device has no available flashlight.");
@@ -78,6 +84,13 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(24);
         content.addView(statusText, statusParams);
 
+        adStatusText = new TextView(this);
+        adStatusText.setText("AD: CHECKING AVAILABILITY...");
+        adStatusText.setTextColor(Color.GRAY);
+        adStatusText.setTextSize(12);
+        adStatusText.setGravity(Gravity.CENTER);
+        content.addView(adStatusText, new LinearLayout.LayoutParams(-1, dp(36)));
+
         torchButton = new Button(this);
         torchButton.setText("TURN ON");
         torchButton.setTextSize(18);
@@ -114,6 +127,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     interstitialLoading = false;
                     interstitialReady = true;
+                    adStatusText.setText("AD: LOADED (TEST MODE)");
+                    adStatusText.setTextColor(Color.rgb(70, 180, 110));
                 });
             }
 
@@ -124,6 +139,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     interstitialLoading = false;
                     interstitialReady = false;
+                    adStatusText.setText("AD: NOT AVAILABLE - " + error);
+                    adStatusText.setTextColor(Color.rgb(220, 120, 80));
                 });
             }
         });
@@ -143,6 +160,7 @@ public class MainActivity extends Activity {
             @Override
             public void adDisplayed(Ad ad) {
                 Log.i(TAG, "Start.io INTERSTITIAL displayed.");
+                runOnUiThread(() -> adStatusText.setText("AD: DISPLAYED"));
             }
 
             @Override
@@ -160,6 +178,7 @@ public class MainActivity extends Activity {
             public void adNotDisplayed(Ad ad) {
                 String error = ad == null ? "No error details" : ad.getErrorMessage();
                 Log.w(TAG, "Start.io INTERSTITIAL was not displayed: " + error);
+                runOnUiThread(() -> adStatusText.setText("AD: DISPLAY FAILED - " + error));
                 if (!isFinishing() && !isDestroyed()) loadInterstitialAd();
             }
         });
