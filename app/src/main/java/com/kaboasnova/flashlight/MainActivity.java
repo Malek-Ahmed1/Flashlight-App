@@ -52,9 +52,9 @@ public class MainActivity extends Activity {
         buildScreen();
         findFlashCamera();
 
-        // Enable Start.io test inventory while validating the integration.
-        StartAppSDK.setTestAdsEnabled(true);
-        Log.i(TAG, "Start.io test ads enabled.");
+        // Disable test inventory and request real Start.io ads.
+        StartAppSDK.setTestAdsEnabled(false);
+        Log.i(TAG, "Start.io real ad mode enabled.");
 
         if (cameraId == null) {
             statusText.setText("This device has no available flashlight.");
@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         content.addView(statusText, statusParams);
 
         adStatusText = new TextView(this);
-        adStatusText.setText("AD: CHECKING START.IO TEST INVENTORY...");
+        adStatusText.setText("AD: CHECKING START.IO INVENTORY...");
         adStatusText.setTextColor(Color.GRAY);
         adStatusText.setTextSize(12);
         adStatusText.setGravity(Gravity.CENTER);
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     interstitialLoading = false;
                     interstitialReady = true;
-                    adStatusText.setText("AD: LOADED (TEST MODE)");
+                    adStatusText.setText("AD: LOADED (REAL MODE)");
                     adStatusText.setTextColor(Color.rgb(70, 180, 110));
                 });
             }
