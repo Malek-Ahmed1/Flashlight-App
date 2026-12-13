@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
                                     ? "No error details returned by the SDK."
                                     : error;
                             Log.e(TAG, "Start.io BannerRequest failed before view creation: " + detail);
-                            runOnUiThread(() -> showBannerUnavailable());
+                            runOnUiThread(() -> showBannerUnavailable(detail));
                             return;
                         }
 
@@ -184,8 +184,25 @@ public class MainActivity extends Activity {
     }
 
     private void showBannerUnavailable() {
+        showBannerUnavailable(null);
+    }
+
+    private void showBannerUnavailable(String detail) {
         if (isFinishing() || isDestroyed() || bannerStatusText == null) return;
-        bannerStatusText.setText("Ad currently unavailable");
+        String message = "Ad currently unavailable";
+        if (detail != null && !detail.trim().isEmpty()) {
+            String compactDetail = detail.replaceAll("\\s+", " ").trim();
+            if (compactDetail.length() > 72) {
+                compactDetail = compactDetail.substring(0, 69) + "...";
+            }
+            message += "\\n" + compactDetail;
+            bannerStatusText.setTextSize(10);
+            bannerStatusText.setMaxLines(3);
+        } else {
+            bannerStatusText.setTextSize(12);
+            bannerStatusText.setMaxLines(2);
+        }
+        bannerStatusText.setText(message);
         bannerStatusText.setVisibility(View.VISIBLE);
     }
 
