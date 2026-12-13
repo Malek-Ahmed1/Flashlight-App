@@ -20,18 +20,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.unity3d.ads.InitializationConfiguration;
-import com.unity3d.ads.InitializationListener;
-import com.unity3d.ads.UnityAds;
-import com.unity3d.services.banners.BannerErrorInfo;
-import com.unity3d.services.banners.BannerView;
-import com.unity3d.services.banners.UnityBannerSize;
+import com.startapp.sdk.ads.banner.Banner;
 
 public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
-    private static final String UNITY_GAME_ID = "800526400";
-    private static final String BANNER_PLACEMENT_ID = "BP_Banner_Android";
-    private static final boolean UNITY_TEST_MODE = false;
 
     private CameraManager cameraManager;
     private String cameraId;
@@ -40,40 +32,7 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private FrameLayout bannerContainer;
     private TextView bannerStatusText;
-    private BannerView bannerView;
-
-    private final BannerView.IListener bannerListener = new BannerView.IListener() {
-        @Override
-        public void onBannerLoaded(BannerView bannerAdView) {
-            Log.d("UnityAds", "Banner loaded.");
-            runOnUiThread(() -> bannerStatusText.setVisibility(View.GONE));
-        }
-
-        @Override
-        public void onBannerFailedToLoad(BannerView bannerAdView, BannerErrorInfo errorInfo) {
-            String message = errorInfo == null ? "Unknown error" : errorInfo.errorMessage;
-            Log.e("UnityAds", "Banner failed: " + message);
-            runOnUiThread(() -> {
-                bannerStatusText.setText("Ad unavailable: " + message);
-                bannerStatusText.setVisibility(View.VISIBLE);
-            });
-        }
-
-        @Override
-        public void onBannerClick(BannerView bannerAdView) {
-            Log.d("UnityAds", "Banner clicked.");
-        }
-
-        @Override
-        public void onBannerShown(BannerView bannerAdView) {
-            Log.d("UnityAds", "Banner shown.");
-        }
-
-        @Override
-        public void onBannerLeftApplication(BannerView bannerAdView) {
-            Log.d("UnityAds", "Banner opened external application.");
-        }
-    };
+    private Banner bannerView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,7 +44,7 @@ public class MainActivity extends Activity {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
-        initializeUnityAds();
+        addBannerAd();
     }
 
     private void buildScreen() {
@@ -148,41 +107,12 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    private void initializeUnityAds() {
-        bannerStatusText.setText("Connecting to ads...");
-        InitializationConfiguration configuration =
-                new InitializationConfiguration.Builder(UNITY_GAME_ID)
-                        .withContext(getApplicationContext())
-                        .withTestMode(UNITY_TEST_MODE)
-                        .build();
-
-        InitializationListener listener = error -> {
-            if (error == null) {
-                Log.d("UnityAds", "Unity Ads initialized.");
-                runOnUiThread(() -> {
-                    bannerStatusText.setText("Loading ad...");
-                    loadBannerAd();
-                });
-            } else {
-                String message = error.getMessage();
-                Log.e("UnityAds", "Initialization failed: " + message);
-                runOnUiThread(() -> bannerStatusText.setText("Ads init failed: " + message));
-            }
-        };
-        UnityAds.initialize(configuration, listener);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void loadBannerAd() {
-        if (bannerView != null) {
-            bannerContainer.removeView(bannerView);
-            bannerView.destroy();
-        }
-        bannerView = new BannerView(this, BANNER_PLACEMENT_ID, new UnityBannerSize(320, 50));
-        bannerView.setListener(bannerListener);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(320), dp(50), Gravity.CENTER);
+    private void addBannerAd() {
+        bannerStatusText.setVisibility(View.GONE);
+        bannerView = new Banner(this);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                -2, -2, Gravity.CENTER);
         bannerContainer.addView(bannerView, params);
-        bannerView.load();
     }
 
     private void findFlashCamera() {
@@ -253,7 +183,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (bannerView != null) {
-            bannerView.destroy();
+            bannerContainer.removeView(bannerView);
             bannerView = null;
         }
         super.onDestroy();
