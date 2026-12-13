@@ -6,6 +6,7 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <application
+        <meta-data android:name="com.startapp.sdk.APPLICATION_ID" android:value="211205423" />
         android:allowBackup="true"
         android:icon="@mipmap/icon"
         android:label="Kaboas Nova Flashlight"
