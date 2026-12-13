@@ -95,9 +95,13 @@ public class MainActivity extends Activity {
         adStatusText = new TextView(this);
         adStatusText.setText("AD: CHECKING START.IO INVENTORY...");
         adStatusText.setTextColor(Color.GRAY);
-        adStatusText.setTextSize(12);
+        adStatusText.setTextSize(10);
         adStatusText.setGravity(Gravity.CENTER);
-        content.addView(adStatusText, new LinearLayout.LayoutParams(-1, dp(36)));
+        adStatusText.setPadding(dp(8), dp(8), dp(8), dp(8));
+        adStatusText.setMaxLines(6);
+        adStatusText.setHorizontallyScrolling(false);
+        adStatusText.setTextIsSelectable(true);
+        content.addView(adStatusText, new LinearLayout.LayoutParams(-1, dp(104)));
 
         torchButton = new Button(this);
         torchButton.setText("TURN ON");
