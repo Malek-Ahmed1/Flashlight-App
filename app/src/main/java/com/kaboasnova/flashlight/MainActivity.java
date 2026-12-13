@@ -191,9 +191,18 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed() || bannerStatusText == null) return;
         String message = "Ad currently unavailable";
         if (detail != null && !detail.trim().isEmpty()) {
-            String compactDetail = detail.replaceAll("\\s+", " ").trim();
-            if (compactDetail.length() > 72) {
-                compactDetail = compactDetail.substring(0, 69) + "...";
+            String normalizedDetail = detail.replaceAll("\\s+", " ").trim();
+            java.util.regex.Matcher statusMatcher = java.util.regex.Pattern
+                    .compile("(?i)status\\s*[:=]?\\s*(\\d{3})")
+                    .matcher(normalizedDetail);
+            String compactDetail;
+            if (statusMatcher.find()) {
+                compactDetail = "Server response: HTTP " + statusMatcher.group(1);
+            } else {
+                compactDetail = normalizedDetail.replaceAll("https?://\\S+", "ad server");
+                if (compactDetail.length() > 72) {
+                    compactDetail = compactDetail.substring(0, 69) + "...";
+                }
             }
             message += "\n" + compactDetail;
             bannerStatusText.setTextSize(10);
