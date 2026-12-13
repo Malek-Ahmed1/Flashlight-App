@@ -3,6 +3,10 @@ package com.kaboasnova.flashlight;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.graphics.Color;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -32,6 +36,9 @@ public class MainActivity extends Activity {
     private boolean interstitialReady = false;
     private boolean interstitialLoading = false;
     private StartAppAd interstitialAd;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean networkCallbackRegistered = false;
 
     private Button torchButton;
     private TextView statusText;
@@ -41,6 +48,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         cameraManager = (CameraManager) getSystemService(CAMERA_SERVICE);
+        connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         buildScreen();
         findFlashCamera();
 
@@ -113,7 +121,7 @@ public class MainActivity extends Activity {
     }
 
     private void loadInterstitialAd() {
-        if (interstitialLoading || isFinishing() || isDestroyed()) return;
+        if (interstitialLoading || interstitialReady || isFinishing() || isDestroyed()) return;
 
         interstitialLoading = true;
         interstitialReady = false;
@@ -144,6 +152,62 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void registerNetworkCallback() {
+        if (connectivityManager == null || networkCallbackRegistered) return;
+
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!interstitialReady && !interstitialLoading) {
+                        adStatusText.setText("AD: INTERNET RESTORED - RETRYING...");
+                        adStatusText.setTextColor(Color.rgb(70, 150, 220));
+                        loadInterstitialAd();
+                    }
+                });
+            }
+
+            @Override
+            public void onLost(Network network) {
+                runOnUiThread(() -> {
+                    if (!interstitialReady && !isFinishing() && !isDestroyed()) {
+                        adStatusText.setText("AD: WAITING FOR INTERNET...");
+                        adStatusText.setTextColor(Color.GRAY);
+                    }
+                });
+            }
+        };
+
+        NetworkRequest request = new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build();
+
+        try {
+            connectivityManager.registerNetworkCallback(request, networkCallback);
+            networkCallbackRegistered = true;
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Could not register network callback.", e);
+        }
+    }
+
+    private void unregisterNetworkCallback() {
+        if (connectivityManager == null || networkCallback == null || !networkCallbackRegistered) return;
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not unregister network callback.", e);
+        }
+        networkCallbackRegistered = false;
+        networkCallback = null;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        registerNetworkCallback();
     }
 
     private void showInterstitialAfterTorchAction() {
@@ -251,6 +315,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        unregisterNetworkCallback();
         if (isTorchOn && cameraManager != null && cameraId != null) {
             try {
                 cameraManager.setTorchMode(cameraId, false);
