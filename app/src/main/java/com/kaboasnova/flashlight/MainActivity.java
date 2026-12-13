@@ -22,7 +22,6 @@ import android.widget.Toast;
 
 import com.startapp.sdk.ads.banner.Banner;
 import com.startapp.sdk.ads.banner.BannerListener;
-import com.startapp.sdk.adsbase.StartAppSDK;
 
 public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
@@ -46,7 +45,7 @@ public class MainActivity extends Activity {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
-        initializeAds();
+        addBannerAd();
     }
 
     private void buildScreen() {
@@ -107,24 +106,6 @@ public class MainActivity extends Activity {
         root.addView(bannerContainer, new LinearLayout.LayoutParams(-1, dp(60)));
 
         setContentView(root);
-    }
-
-    private void initializeAds() {
-        bannerStatusText.setText("Loading ad...");
-        StartAppSDK.initParams(this, "211205423")
-                .setReturnAdsEnabled(false)
-                .setCallback(new Runnable() {
-                    @Override
-                    public void run() {
-                        runOnUiThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                addBannerAd();
-                            }
-                        });
-                    }
-                })
-                .init();
     }
 
     private void addBannerAd() {
