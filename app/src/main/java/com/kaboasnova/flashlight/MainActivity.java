@@ -1,7 +1,5 @@
 package com.kaboasnova.flashlight;
 
-// Rebuild trigger: regenerate the APK with the current production configuration.
-
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
@@ -20,20 +18,23 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.startapp.sdk.ads.banner.Banner;
+import com.startapp.sdk.ads.banner.BannerFormat;
 import com.startapp.sdk.ads.banner.BannerListener;
+import com.startapp.sdk.ads.banner.BannerRequest;
 
 public class MainActivity extends Activity {
+    private static final String TAG = "FlashlightAds";
     private static final int CAMERA_PERMISSION_REQUEST = 100;
 
     private CameraManager cameraManager;
     private String cameraId;
     private boolean isTorchOn = false;
+    private boolean bannerRequestStarted = false;
     private Button torchButton;
     private TextView statusText;
     private FrameLayout bannerContainer;
     private TextView bannerStatusText;
-    private Banner bannerView;
+    private View bannerView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,45 +110,83 @@ public class MainActivity extends Activity {
     }
 
     private void addBannerAd() {
-        if (bannerView != null) return;
+        if (bannerRequestStarted) return;
+        bannerRequestStarted = true;
 
-        bannerView = new Banner(this, new BannerListener() {
-            @Override
-            public void onReceiveAd(View view) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        bannerStatusText.setVisibility(View.GONE);
-                    }
-                });
-            }
+        Log.i(TAG, "Requesting Start.io BANNER using BannerRequest.");
+        bannerStatusText.setText("Loading ad...");
 
-            @Override
-            public void onFailedToReceiveAd(View view) {
-                Log.w("FlashlightAds", "Start.io banner failed to load or no ad inventory is available.");
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        bannerStatusText.setText("Ad currently unavailable");
-                        bannerStatusText.setVisibility(View.VISIBLE);
-                    }
-                });
-            }
+        try {
+            new BannerRequest(getApplicationContext())
+                    .setAdFormat(BannerFormat.BANNER)
+                    .load((creator, error) -> {
+                        if (creator == null) {
+                            String detail = (error == null || error.trim().isEmpty())
+                                    ? "No error details returned by the SDK."
+                                    : error;
+                            Log.e(TAG, "Start.io BannerRequest failed before view creation: " + detail);
+                            runOnUiThread(() -> showBannerUnavailable());
+                            return;
+                        }
 
-            @Override
-            public void onImpression(View view) {
-                Log.d("FlashlightAds", "Start.io banner impression recorded.");
-            }
+                        Log.i(TAG, "Start.io returned a BANNER creator.");
+                        try {
+                            View loadedBanner = creator.create(getApplicationContext(), new BannerListener() {
+                                @Override
+                                public void onReceiveAd(View view) {
+                                    Log.i(TAG, "Start.io BANNER creative received.");
+                                    runOnUiThread(() -> {
+                                        if (!isFinishing() && !isDestroyed()) {
+                                            bannerStatusText.setVisibility(View.GONE);
+                                        }
+                                    });
+                                }
 
-            @Override
-            public void onClick(View view) {
-                Log.d("FlashlightAds", "Start.io banner clicked.");
-            }
-        });
+                                @Override
+                                public void onFailedToReceiveAd(View view) {
+                                    Log.e(TAG, "Start.io BANNER view reported onFailedToReceiveAd. "
+                                            + "See Start.io SDK log entries for the detailed ERROR_MESSAGE.");
+                                    runOnUiThread(() -> showBannerUnavailable());
+                                }
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                -2, -2, Gravity.CENTER);
-        bannerContainer.addView(bannerView, params);
+                                @Override
+                                public void onImpression(View view) {
+                                    Log.i(TAG, "Start.io BANNER impression callback received.");
+                                }
+
+                                @Override
+                                public void onClick(View view) {
+                                    Log.i(TAG, "Start.io BANNER click callback received.");
+                                }
+                            });
+
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (bannerView != null && bannerView.getParent() == bannerContainer) {
+                                    bannerContainer.removeView(bannerView);
+                                }
+                                bannerView = loadedBanner;
+                                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                                        Gravity.CENTER);
+                                bannerContainer.addView(bannerView, params);
+                            });
+                        } catch (RuntimeException exception) {
+                            Log.e(TAG, "Failed to create Start.io BANNER view.", exception);
+                            runOnUiThread(() -> showBannerUnavailable());
+                        }
+                    });
+        } catch (RuntimeException exception) {
+            Log.e(TAG, "Could not start Start.io BannerRequest.", exception);
+            showBannerUnavailable();
+        }
+    }
+
+    private void showBannerUnavailable() {
+        if (isFinishing() || isDestroyed() || bannerStatusText == null) return;
+        bannerStatusText.setText("Ad currently unavailable");
+        bannerStatusText.setVisibility(View.VISIBLE);
     }
 
     private void findFlashCamera() {
@@ -218,7 +257,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (bannerView != null) {
-            bannerContainer.removeView(bannerView);
+            if (bannerView.getParent() == bannerContainer) {
+                bannerContainer.removeView(bannerView);
+            }
             bannerView = null;
         }
         super.onDestroy();
