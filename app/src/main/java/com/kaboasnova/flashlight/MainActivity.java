@@ -21,6 +21,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.startapp.sdk.ads.banner.Banner;
+import com.startapp.sdk.ads.banner.BannerListener;
+import com.startapp.sdk.adsbase.StartAppSDK;
 
 public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION_REQUEST = 100;
@@ -44,7 +46,7 @@ public class MainActivity extends Activity {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
-        addBannerAd();
+        initializeAds();
     }
 
     private void buildScreen() {
@@ -107,9 +109,61 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private void initializeAds() {
+        bannerStatusText.setText("Loading ad...");
+        StartAppSDK.initParams(this, "211205423")
+                .setReturnAdsEnabled(false)
+                .setCallback(new Runnable() {
+                    @Override
+                    public void run() {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                addBannerAd();
+                            }
+                        });
+                    }
+                })
+                .init();
+    }
+
     private void addBannerAd() {
-        bannerStatusText.setVisibility(View.GONE);
-        bannerView = new Banner(this);
+        if (bannerView != null) return;
+
+        bannerView = new Banner(this, new BannerListener() {
+            @Override
+            public void onReceiveAd(View view) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        bannerStatusText.setVisibility(View.GONE);
+                    }
+                });
+            }
+
+            @Override
+            public void onFailedToReceiveAd(View view) {
+                Log.w("FlashlightAds", "Start.io banner failed to load or no ad inventory is available.");
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        bannerStatusText.setText("Ad currently unavailable");
+                        bannerStatusText.setVisibility(View.VISIBLE);
+                    }
+                });
+            }
+
+            @Override
+            public void onImpression(View view) {
+                Log.d("FlashlightAds", "Start.io banner impression recorded.");
+            }
+
+            @Override
+            public void onClick(View view) {
+                Log.d("FlashlightAds", "Start.io banner clicked.");
+            }
+        });
+
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 -2, -2, Gravity.CENTER);
         bannerContainer.addView(bannerView, params);
