@@ -11,16 +11,15 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.startapp.sdk.ads.banner.BannerFormat;
-import com.startapp.sdk.ads.banner.BannerListener;
-import com.startapp.sdk.ads.banner.BannerRequest;
+import com.startapp.sdk.adsbase.Ad;
+import com.startapp.sdk.adsbase.StartAppAd;
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 
 public class MainActivity extends Activity {
     private static final String TAG = "FlashlightAds";
@@ -29,12 +28,12 @@ public class MainActivity extends Activity {
     private CameraManager cameraManager;
     private String cameraId;
     private boolean isTorchOn = false;
-    private boolean bannerRequestStarted = false;
+    private boolean interstitialReady = false;
+    private boolean interstitialLoading = false;
+    private StartAppAd interstitialAd;
+
     private Button torchButton;
     private TextView statusText;
-    private FrameLayout bannerContainer;
-    private TextView bannerStatusText;
-    private View bannerView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,11 +41,13 @@ public class MainActivity extends Activity {
         cameraManager = (CameraManager) getSystemService(CAMERA_SERVICE);
         buildScreen();
         findFlashCamera();
+
         if (cameraId == null) {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
-        addBannerAd();
+
+        loadInterstitialAd();
     }
 
     private void buildScreen() {
@@ -58,7 +59,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
         content.setPadding(dp(24), dp(24), dp(24), dp(24));
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(content, new LinearLayout.LayoutParams(-1, -1));
 
         TextView title = new TextView(this);
         title.setText("KABOAS NOVA");
@@ -95,124 +96,73 @@ public class MainActivity extends Activity {
         footerParams.topMargin = dp(24);
         content.addView(footer, footerParams);
 
-        bannerContainer = new FrameLayout(this);
-        bannerContainer.setBackgroundColor(Color.rgb(35, 45, 65));
-        bannerStatusText = new TextView(this);
-        bannerStatusText.setText("Loading ad...");
-        bannerStatusText.setTextColor(Color.WHITE);
-        bannerStatusText.setTextSize(12);
-        bannerStatusText.setGravity(Gravity.CENTER);
-        bannerContainer.addView(bannerStatusText,
-                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        root.addView(bannerContainer, new LinearLayout.LayoutParams(-1, dp(60)));
-
         setContentView(root);
     }
 
-    private void addBannerAd() {
-        if (bannerRequestStarted) return;
-        bannerRequestStarted = true;
+    private void loadInterstitialAd() {
+        if (interstitialLoading || isFinishing() || isDestroyed()) return;
 
-        Log.i(TAG, "Requesting Start.io BANNER using BannerRequest.");
-        bannerStatusText.setText("Loading ad...");
+        interstitialLoading = true;
+        interstitialReady = false;
+        interstitialAd = new StartAppAd(this);
 
-        try {
-            new BannerRequest(getApplicationContext())
-                    .setAdFormat(BannerFormat.BANNER)
-                    .load((creator, error) -> {
-                        if (creator == null) {
-                            String detail = (error == null || error.trim().isEmpty())
-                                    ? "No error details returned by the SDK."
-                                    : error;
-                            Log.e(TAG, "Start.io BannerRequest failed before view creation: " + detail);
-                            runOnUiThread(() -> showBannerUnavailable(detail));
-                            return;
-                        }
-
-                        Log.i(TAG, "Start.io returned a BANNER creator.");
-                        try {
-                            View loadedBanner = creator.create(getApplicationContext(), new BannerListener() {
-                                @Override
-                                public void onReceiveAd(View view) {
-                                    Log.i(TAG, "Start.io BANNER creative received.");
-                                    runOnUiThread(() -> {
-                                        if (!isFinishing() && !isDestroyed()) {
-                                            bannerStatusText.setVisibility(View.GONE);
-                                        }
-                                    });
-                                }
-
-                                @Override
-                                public void onFailedToReceiveAd(View view) {
-                                    Log.e(TAG, "Start.io BANNER view reported onFailedToReceiveAd. "
-                                            + "See Start.io SDK log entries for the detailed ERROR_MESSAGE.");
-                                    runOnUiThread(() -> showBannerUnavailable());
-                                }
-
-                                @Override
-                                public void onImpression(View view) {
-                                    Log.i(TAG, "Start.io BANNER impression callback received.");
-                                }
-
-                                @Override
-                                public void onClick(View view) {
-                                    Log.i(TAG, "Start.io BANNER click callback received.");
-                                }
-                            });
-
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) return;
-                                if (bannerView != null && bannerView.getParent() == bannerContainer) {
-                                    bannerContainer.removeView(bannerView);
-                                }
-                                bannerView = loadedBanner;
-                                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                                        Gravity.CENTER);
-                                bannerContainer.addView(bannerView, params);
-                            });
-                        } catch (RuntimeException exception) {
-                            Log.e(TAG, "Failed to create Start.io BANNER view.", exception);
-                            runOnUiThread(() -> showBannerUnavailable());
-                        }
-                    });
-        } catch (RuntimeException exception) {
-            Log.e(TAG, "Could not start Start.io BannerRequest.", exception);
-            showBannerUnavailable();
-        }
-    }
-
-    private void showBannerUnavailable() {
-        showBannerUnavailable(null);
-    }
-
-    private void showBannerUnavailable(String detail) {
-        if (isFinishing() || isDestroyed() || bannerStatusText == null) return;
-        String message = "Ad currently unavailable";
-        if (detail != null && !detail.trim().isEmpty()) {
-            String normalizedDetail = detail.replaceAll("\\s+", " ").trim();
-            java.util.regex.Matcher statusMatcher = java.util.regex.Pattern
-                    .compile("(?i)status\\s*[:=]?\\s*(\\d{3})")
-                    .matcher(normalizedDetail);
-            String compactDetail;
-            if (statusMatcher.find()) {
-                compactDetail = "Server response: HTTP " + statusMatcher.group(1);
-            } else {
-                compactDetail = normalizedDetail.replaceAll("https?://\\S+", "ad server");
-                if (compactDetail.length() > 72) {
-                    compactDetail = compactDetail.substring(0, 69) + "...";
-                }
+        Log.i(TAG, "Loading Start.io INTERSTITIAL ad.");
+        interstitialAd.loadAd(new AdEventListener() {
+            @Override
+            public void onReceiveAd(Ad ad) {
+                Log.i(TAG, "Start.io INTERSTITIAL ad loaded and ready.");
+                runOnUiThread(() -> {
+                    interstitialLoading = false;
+                    interstitialReady = true;
+                });
             }
-            message += "\n" + compactDetail;
-            bannerStatusText.setTextSize(10);
-            bannerStatusText.setMaxLines(3);
-        } else {
-            bannerStatusText.setTextSize(12);
-            bannerStatusText.setMaxLines(2);
+
+            @Override
+            public void onFailedToReceiveAd(Ad ad) {
+                String error = ad == null ? "No error details" : ad.getErrorMessage();
+                Log.e(TAG, "Start.io INTERSTITIAL failed to load: " + error);
+                runOnUiThread(() -> {
+                    interstitialLoading = false;
+                    interstitialReady = false;
+                });
+            }
+        });
+    }
+
+    private void showInterstitialAfterTorchAction() {
+        if (!interstitialReady || interstitialAd == null) {
+            Log.i(TAG, "Interstitial not ready; flashlight action continues without an ad.");
+            if (!interstitialLoading) loadInterstitialAd();
+            return;
         }
-        bannerStatusText.setText(message);
-        bannerStatusText.setVisibility(View.VISIBLE);
+
+        interstitialReady = false;
+        Log.i(TAG, "Showing Start.io INTERSTITIAL after flashlight action.");
+
+        interstitialAd.showAd(new AdDisplayListener() {
+            @Override
+            public void adDisplayed(Ad ad) {
+                Log.i(TAG, "Start.io INTERSTITIAL displayed.");
+            }
+
+            @Override
+            public void adHidden(Ad ad) {
+                Log.i(TAG, "Start.io INTERSTITIAL closed.");
+                if (!isFinishing() && !isDestroyed()) loadInterstitialAd();
+            }
+
+            @Override
+            public void adClicked(Ad ad) {
+                Log.i(TAG, "Start.io INTERSTITIAL clicked.");
+            }
+
+            @Override
+            public void adNotDisplayed(Ad ad) {
+                String error = ad == null ? "No error details" : ad.getErrorMessage();
+                Log.w(TAG, "Start.io INTERSTITIAL was not displayed: " + error);
+                if (!isFinishing() && !isDestroyed()) loadInterstitialAd();
+            }
+        });
     }
 
     private void findFlashCamera() {
@@ -234,15 +184,23 @@ public class MainActivity extends Activity {
 
     private void toggleTorch() {
         if (cameraId == null) return;
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
             return;
         }
-        setTorch(!isTorchOn);
+
+        toggleTorchAndThenShowAd();
     }
 
-    private void setTorch(boolean enabled) {
+    private void toggleTorchAndThenShowAd() {
+        if (setTorch(!isTorchOn)) {
+            showInterstitialAfterTorchAction();
+        }
+    }
+
+    private boolean setTorch(boolean enabled) {
         try {
             cameraManager.setTorchMode(cameraId, enabled);
             isTorchOn = enabled;
@@ -251,10 +209,13 @@ public class MainActivity extends Activity {
             torchButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                     enabled ? Color.rgb(220, 75, 65) : Color.rgb(70, 125, 230)));
             torchButton.setTextColor(Color.WHITE);
+            return true;
         } catch (CameraAccessException | IllegalArgumentException e) {
             Toast.makeText(this, "Could not change flashlight state.", Toast.LENGTH_SHORT).show();
+            return false;
         } catch (SecurityException e) {
             Toast.makeText(this, "Camera permission is required.", Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
@@ -263,7 +224,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == CAMERA_PERMISSION_REQUEST && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            setTorch(!isTorchOn);
+            toggleTorchAndThenShowAd();
         } else if (requestCode == CAMERA_PERMISSION_REQUEST) {
             Toast.makeText(this, "Camera permission was denied.", Toast.LENGTH_SHORT).show();
         }
@@ -282,12 +243,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (bannerView != null) {
-            if (bannerView.getParent() == bannerContainer) {
-                bannerContainer.removeView(bannerView);
-            }
-            bannerView = null;
-        }
+        interstitialAd = null;
         super.onDestroy();
     }
 
