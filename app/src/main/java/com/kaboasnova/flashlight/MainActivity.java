@@ -33,7 +33,6 @@ public class MainActivity extends Activity {
     private static final String TAG = "FlashlightAds";
     private static final int CAMERA_PERMISSION_REQUEST = 100;
 
-    // InMobi publisher account and interstitial placement identifiers.
     private static final String INMOBI_ACCOUNT_ID = "11c5f562c001405f8d56794ac17689b8";
     private static final long INTERSTITIAL_PLACEMENT_ID = 10000926492L;
 
@@ -42,6 +41,7 @@ public class MainActivity extends Activity {
     private boolean isTorchOn = false;
 
     private boolean sdkInitialized = false;
+    private boolean sdkInitializing = false;
     private boolean interstitialReady = false;
     private boolean interstitialLoading = false;
     private InMobiInterstitial interstitialAd;
@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
     private Button torchButton;
     private TextView statusText;
     private TextView adStatusText;
+
+    private final Runnable consentReadyCallback = () ->
+            runOnUiThread(this::initializeInMobi);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,8 +69,18 @@ public class MainActivity extends Activity {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
+    }
 
-        initializeInMobi();
+    @Override
+    protected void onResume() {
+        super.onResume();
+        KaboasApplication.setConsentReadyListener(consentReadyCallback);
+    }
+
+    @Override
+    protected void onPause() {
+        KaboasApplication.clearConsentReadyListener();
+        super.onPause();
     }
 
     private void buildScreen() {
@@ -99,7 +112,7 @@ public class MainActivity extends Activity {
         content.addView(statusText, statusParams);
 
         adStatusText = new TextView(this);
-        adStatusText.setText("AD: INITIALIZING INMOBI...");
+        adStatusText.setText("AD: WAITING FOR CONSENT...");
         adStatusText.setTextColor(Color.GRAY);
         adStatusText.setTextSize(10);
         adStatusText.setGravity(Gravity.CENTER);
@@ -131,6 +144,9 @@ public class MainActivity extends Activity {
     }
 
     private void initializeInMobi() {
+        if (sdkInitialized || sdkInitializing || isFinishing() || isDestroyed()) return;
+
+        sdkInitializing = true;
         updateAdStatus("AD: INITIALIZING INMOBI...", Color.GRAY);
         InMobiSdk.setLogLevel(InMobiSdk.LogLevel.DEBUG);
 
@@ -138,6 +154,7 @@ public class MainActivity extends Activity {
             @Override
             public void onInitializationComplete(Error error) {
                 runOnUiThread(() -> {
+                    sdkInitializing = false;
                     if (isFinishing() || isDestroyed()) return;
 
                     if (error != null) {
@@ -147,7 +164,7 @@ public class MainActivity extends Activity {
                                 Color.rgb(220, 120, 80));
                     } else {
                         sdkInitialized = true;
-                        Log.i(TAG, "InMobi SDK initialization successful.");
+                        Log.i(TAG, "InMobi SDK initialization successful after CMP.");
                         updateAdStatus("AD: INMOBI INITIALIZED - LOADING...",
                                 Color.rgb(70, 150, 220));
                         loadInterstitialAd();
@@ -329,7 +346,7 @@ public class MainActivity extends Activity {
     private void showInterstitialAfterTorchAction() {
         if (!interstitialReady || interstitialAd == null) {
             Log.i(TAG, "InMobi interstitial not ready; flashlight action continues without an ad.");
-            if (!interstitialLoading) loadInterstitialAd();
+            if (sdkInitialized && !interstitialLoading) loadInterstitialAd();
             return;
         }
 
