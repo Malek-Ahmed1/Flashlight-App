@@ -1,7 +1,10 @@
 package com.kaboasnova.flashlight;
 
 import android.app.Application;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+import android.widget.Toast;
 
 import com.inmobi.cmp.ChoiceCmp;
 import com.inmobi.cmp.ChoiceCmpCallback;
@@ -19,33 +22,36 @@ import com.inmobi.cmp.model.PingReturn;
 public class KaboasApplication extends Application implements ChoiceCmpCallback {
     private static final String TAG = "KaboasCMP";
     private static final String PACKAGE_ID = "com.kaboasnova.flashlight";
-    // InMobi Choice P-Code without the "p-" prefix.
     private static final String CMP_P_CODE = "JMQDYpM9ZGG_e";
 
     private static volatile boolean consentFlowComplete = false;
     private static volatile Runnable consentReadyListener;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private void showDiagnostic(String message) {
+        Log.i(TAG, message);
+        mainHandler.post(() -> Toast.makeText(getApplicationContext(),
+                message, Toast.LENGTH_LONG).show());
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
-
-        // Initialize CMP before the InMobi Ads SDK or any ad request.
-        // A CMP startup failure must never crash the flashlight application.
         try {
             ChoiceCmp.startChoice(this, PACKAGE_ID, CMP_P_CODE, this, null);
-            Log.i(TAG, "InMobi Choice CMP startup requested.");
+            showDiagnostic("CMP: startChoice called");
         } catch (RuntimeException e) {
-            Log.e(TAG, "InMobi Choice CMP failed to start; keeping ads disabled.", e);
+            Log.e(TAG, "CMP startup failed; ads remain disabled.", e);
+            showDiagnostic("CMP START ERROR: " + e.getMessage());
         } catch (LinkageError e) {
-            Log.e(TAG, "InMobi Choice CMP has an SDK compatibility/linkage problem; keeping ads disabled.", e);
+            Log.e(TAG, "CMP SDK compatibility error; ads remain disabled.", e);
+            showDiagnostic("CMP SDK ERROR: " + e.getClass().getSimpleName());
         }
     }
 
     public static void setConsentReadyListener(Runnable listener) {
         consentReadyListener = listener;
-        if (consentFlowComplete && listener != null) {
-            listener.run();
-        }
+        if (consentFlowComplete && listener != null) listener.run();
     }
 
     public static void clearConsentReadyListener() {
@@ -55,11 +61,9 @@ public class KaboasApplication extends Application implements ChoiceCmpCallback 
     private void markConsentFlowComplete() {
         if (consentFlowComplete) return;
         consentFlowComplete = true;
-        Log.i(TAG, "CMP consent flow is ready; ads SDK may initialize.");
+        showDiagnostic("CMP: consent flow ready");
         Runnable listener = consentReadyListener;
-        if (listener != null) {
-            listener.run();
-        }
+        if (listener != null) listener.run();
     }
 
     private boolean isConsentUiClosed(DisplayStatus status) {
@@ -68,66 +72,66 @@ public class KaboasApplication extends Application implements ChoiceCmpCallback 
 
     @Override
     public void onCmpLoaded(PingReturn info) {
-        Log.i(TAG, "CMP loaded. Status=" + (info == null ? "unknown" : info.getDisplayStatus()));
-        if (info != null && isConsentUiClosed(info.getDisplayStatus())) {
-            markConsentFlowComplete();
-        }
+        DisplayStatus status = info == null ? null : info.getDisplayStatus();
+        showDiagnostic("CMP LOADED; status=" + status);
+        if (status != null && isConsentUiClosed(status)) markConsentFlowComplete();
     }
 
     @Override
     public void onCMPUIStatusChanged(DisplayInfo displayInfo) {
         if (displayInfo != null) {
             DisplayStatus status = displayInfo.getDisplayStatus();
-            Log.i(TAG, "CMP UI status changed: " + status);
-            if (isConsentUiClosed(status)) {
-                markConsentFlowComplete();
-            }
+            showDiagnostic("CMP UI STATUS=" + status);
+            if (isConsentUiClosed(status)) markConsentFlowComplete();
+        } else {
+            showDiagnostic("CMP UI STATUS: null");
         }
     }
 
     @Override
-    public void onIABVendorConsentGiven(GDPRData gdprData) {
-        Log.i(TAG, "IAB vendor consent callback received.");
+    public void onIABVendorConsentGiven(GDPRData data) {
+        showDiagnostic("CMP: IAB consent callback");
     }
 
     @Override
-    public void onNonIABVendorConsentGiven(NonIABData nonIABData) {
-        Log.i(TAG, "Non-IAB vendor consent callback received.");
+    public void onNonIABVendorConsentGiven(NonIABData data) {
+        showDiagnostic("CMP: Non-IAB consent callback");
     }
 
     @Override
-    public void onGoogleVendorConsentGiven(ACData acData) {
-        Log.i(TAG, "Google vendor consent callback received.");
+    public void onGoogleVendorConsentGiven(ACData data) {
+        showDiagnostic("CMP: Google vendor callback");
     }
 
     @Override
-    public void onGoogleBasicConsentChange(GoogleBasicConsents consents) {
-        Log.i(TAG, "Google Basic Consent callback received.");
+    public void onGoogleBasicConsentChange(GoogleBasicConsents data) {
+        showDiagnostic("CMP: Google Basic Consent callback");
     }
 
     @Override
     public void onReceiveUSRegulationsConsent(USRegulationData data) {
-        Log.i(TAG, "US regulation consent callback received.");
+        showDiagnostic("CMP: US regulation consent callback");
     }
 
     @Override
     public void onCCPAConsentGiven(String consentString) {
-        Log.i(TAG, "CCPA consent callback received.");
+        showDiagnostic("CMP: CCPA consent callback");
     }
 
     @Override
     public void onUserMovedToOtherState() {
-        Log.i(TAG, "User location state changed; CMP will handle applicable regulation.");
+        showDiagnostic("CMP: location state changed");
     }
 
     @Override
     public void onCmpError(ChoiceError error) {
-        Log.e(TAG, "CMP error: " + (error == null ? "unknown" : error.getMessage()));
-        // Do not initialize ads without a completed CMP flow. The flashlight remains usable.
+        String message = error == null ? "unknown error" : error.getMessage();
+        Log.e(TAG, "CMP error: " + message);
+        showDiagnostic("CMP ERROR: " + message);
     }
 
     @Override
     public void onActionButtonClicked(ActionButton actionButton) {
-        Log.i(TAG, "CMP action button clicked: " + actionButton);
+        showDiagnostic("CMP action: " + actionButton);
     }
 }
