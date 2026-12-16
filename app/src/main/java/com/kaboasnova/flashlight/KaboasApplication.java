@@ -13,6 +13,7 @@ import com.inmobi.cmp.core.model.GDPRData;
 import com.inmobi.cmp.core.model.gbc.GoogleBasicConsents;
 import com.inmobi.cmp.core.model.mspa.USRegulationData;
 import com.inmobi.cmp.core.cmpapi.status.DisplayStatus;
+import com.inmobi.cmp.data.model.ChoiceStyle;
 import com.inmobi.cmp.model.ActionButton;
 import com.inmobi.cmp.model.ChoiceError;
 import com.inmobi.cmp.model.DisplayInfo;
@@ -38,7 +39,8 @@ public class KaboasApplication extends Application implements ChoiceCmpCallback 
     public void onCreate() {
         super.onCreate();
         try {
-            ChoiceCmp.startChoice(this, PACKAGE_ID, CMP_P_CODE, this, null);
+            ChoiceStyle choiceStyle = new ChoiceStyle.Builder().build();
+            ChoiceCmp.startChoice(this, PACKAGE_ID, CMP_P_CODE, this, choiceStyle);
             showDiagnostic("CMP: startChoice called");
         } catch (RuntimeException e) {
             Log.e(TAG, "CMP startup failed; ads remain disabled.", e);
