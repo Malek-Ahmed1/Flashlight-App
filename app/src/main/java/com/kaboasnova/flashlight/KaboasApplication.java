@@ -30,8 +30,15 @@ public class KaboasApplication extends Application implements ChoiceCmpCallback 
         super.onCreate();
 
         // Initialize CMP before the InMobi Ads SDK or any ad request.
-        ChoiceCmp.startChoice(this, PACKAGE_ID, CMP_P_CODE, this, null);
-        Log.i(TAG, "InMobi Choice CMP startup requested.");
+        // A CMP startup failure must never crash the flashlight application.
+        try {
+            ChoiceCmp.startChoice(this, PACKAGE_ID, CMP_P_CODE, this, null);
+            Log.i(TAG, "InMobi Choice CMP startup requested.");
+        } catch (RuntimeException e) {
+            Log.e(TAG, "InMobi Choice CMP failed to start; keeping ads disabled.", e);
+        } catch (LinkageError e) {
+            Log.e(TAG, "InMobi Choice CMP has an SDK compatibility/linkage problem; keeping ads disabled.", e);
+        }
     }
 
     public static void setConsentReadyListener(Runnable listener) {
