@@ -43,6 +43,25 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-key.jks"
 
+
+      - name: Create encrypted keystore backup
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          BACKUP_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in "$RUNNER_TEMP/release-key.jks" \
+            -out "$RUNNER_TEMP/kaboasnova-release.jks.enc" \
+            -pass env:BACKUP_PASSWORD
+
+      - name: Upload encrypted keystore backup
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaboasnova-keystore-encrypted-backup
+          path: ${{ runner.temp }}/kaboasnova-release.jks.enc
+          if-no-files-found: error
+
       - name: Build signed release APK
         if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
