@@ -20,21 +20,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.inmobi.ads.AdMetaInfo;
-import com.inmobi.ads.InMobiAdRequestStatus;
-import com.inmobi.ads.InMobiInterstitial;
-import com.inmobi.ads.listeners.InterstitialAdEventListener;
-import com.inmobi.sdk.InMobiSdk;
-import com.inmobi.sdk.SdkInitializationListener;
-
-import java.util.Map;
+import com.startapp.sdk.adsbase.Ad;
+import com.startapp.sdk.adsbase.StartAppAd;
+import com.startapp.sdk.adsbase.StartAppSDK;
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 
 public class MainActivity extends Activity {
     private static final String TAG = "FlashlightAds";
     private static final int CAMERA_PERMISSION_REQUEST = 100;
-
-    private static final String INMOBI_ACCOUNT_ID = "11c5f562c001405f8d56794ac17689b8";
-    private static final long INTERSTITIAL_PLACEMENT_ID = 10000926492L;
+    private static final String STARTIO_APP_ID = "211205423";
+    private static final long AD_COOLDOWN_MS = 60_000L;
 
     private CameraManager cameraManager;
     private String cameraId;
@@ -42,9 +38,9 @@ public class MainActivity extends Activity {
 
     private boolean sdkInitialized = false;
     private boolean sdkInitializing = false;
-    private boolean interstitialReady = false;
     private boolean interstitialLoading = false;
-    private InMobiInterstitial interstitialAd;
+    private StartAppAd interstitialAd;
+    private long lastAdShownAt = 0L;
 
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -54,9 +50,6 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private TextView adStatusText;
 
-    private final Runnable consentReadyCallback = () ->
-            runOnUiThread(this::initializeInMobi);
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -64,23 +57,12 @@ public class MainActivity extends Activity {
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         buildScreen();
         findFlashCamera();
+        initializeStartIo();
 
         if (cameraId == null) {
             statusText.setText("This device has no available flashlight.");
             torchButton.setEnabled(false);
         }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        KaboasApplication.setConsentReadyListener(consentReadyCallback);
-    }
-
-    @Override
-    protected void onPause() {
-        KaboasApplication.clearConsentReadyListener();
-        super.onPause();
     }
 
     private void buildScreen() {
@@ -112,7 +94,7 @@ public class MainActivity extends Activity {
         content.addView(statusText, statusParams);
 
         adStatusText = new TextView(this);
-        adStatusText.setText("AD: WAITING FOR CONSENT...");
+        adStatusText.setText("AD: START.IO INITIALIZING...");
         adStatusText.setTextColor(Color.GRAY);
         adStatusText.setTextSize(10);
         adStatusText.setGravity(Gravity.CENTER);
@@ -143,35 +125,32 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    private void initializeInMobi() {
-        if (sdkInitialized || sdkInitializing || isFinishing() || isDestroyed()) return;
+    private void initializeStartIo() {
+        if (sdkInitialized || sdkInitializing || isFinishing()) return;
 
         sdkInitializing = true;
-        updateAdStatus("AD: INITIALIZING INMOBI...", Color.GRAY);
-        InMobiSdk.setLogLevel(InMobiSdk.LogLevel.DEBUG);
+        updateAdStatus("AD: INITIALIZING START.IO...", Color.GRAY);
 
-        InMobiSdk.init(this, INMOBI_ACCOUNT_ID, null, new SdkInitializationListener() {
-            @Override
-            public void onInitializationComplete(Error error) {
-                runOnUiThread(() -> {
-                    sdkInitializing = false;
-                    if (isFinishing() || isDestroyed()) return;
-
-                    if (error != null) {
-                        sdkInitialized = false;
-                        Log.e(TAG, "InMobi initialization failed: " + error.getMessage());
-                        updateAdStatus("AD: INMOBI INIT FAILED - " + error.getMessage(),
-                                Color.rgb(220, 120, 80));
-                    } else {
+        try {
+            // Keep test ads enabled until the publisher integration is verified.
+            StartAppSDK.setTestAdsEnabled(true);
+            StartAppSDK.initParams(this, STARTIO_APP_ID)
+                    .setReturnAdsEnabled(false)
+                    .setCallback(() -> runOnUiThread(() -> {
+                        sdkInitializing = false;
+                        if (isFinishing() || isDestroyed()) return;
                         sdkInitialized = true;
-                        Log.i(TAG, "InMobi SDK initialization successful after CMP.");
-                        updateAdStatus("AD: INMOBI INITIALIZED - LOADING...",
-                                Color.rgb(70, 150, 220));
+                        Log.i(TAG, "Start.io SDK initialized. SDK=" + StartAppSDK.getVersion());
+                        updateAdStatus("AD: START.IO READY - LOADING TEST AD", Color.rgb(70, 150, 220));
                         loadInterstitialAd();
-                    }
-                });
-            }
-        });
+                    }))
+                    .init();
+        } catch (RuntimeException e) {
+            sdkInitializing = false;
+            Log.e(TAG, "Start.io initialization failed.", e);
+            updateAdStatus("AD: START.IO INIT ERROR - " + e.getMessage(),
+                    Color.rgb(220, 120, 80));
+        }
     }
 
     private void updateAdStatus(String message, int color) {
@@ -182,109 +161,101 @@ public class MainActivity extends Activity {
     }
 
     private void loadInterstitialAd() {
-        if (!sdkInitialized || interstitialLoading || interstitialReady
+        if (!sdkInitialized || interstitialLoading || interstitialAd != null
                 || isFinishing() || isDestroyed()) return;
 
         interstitialLoading = true;
-        updateAdStatus("AD: REQUESTING INMOBI INTERSTITIAL...", Color.GRAY);
+        updateAdStatus("AD: REQUESTING START.IO INTERSTITIAL...", Color.GRAY);
 
         try {
-            if (interstitialAd == null) {
-                interstitialAd = new InMobiInterstitial(this, INTERSTITIAL_PLACEMENT_ID,
-                        new InterstitialAdEventListener() {
-                            @Override
-                            public void onAdLoadSucceeded(InMobiInterstitial ad, AdMetaInfo info) {
-                                runOnUiThread(() -> {
-                                    interstitialLoading = false;
-                                    interstitialReady = ad != null && ad.isReady();
-                                    Log.i(TAG, "InMobi interstitial loaded. Ready=" + interstitialReady);
-                                    updateAdStatus(interstitialReady
-                                                    ? "AD: LOADED - INMOBI TEST MODE"
-                                                    : "AD: LOAD CALLBACK - NOT READY",
-                                            interstitialReady ? Color.rgb(70, 180, 110) : Color.GRAY);
-                                });
-                            }
+            StartAppAd newAd = new StartAppAd(this);
+            newAd.loadAd(new AdEventListener() {
+                @Override
+                public void onReceiveAd(Ad ad) {
+                    runOnUiThread(() -> {
+                        interstitialLoading = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        interstitialAd = newAd;
+                        Log.i(TAG, "Start.io interstitial loaded.");
+                        updateAdStatus("AD: TEST INTERSTITIAL LOADED", Color.rgb(70, 180, 110));
+                    });
+                }
 
-                            @Override
-                            public void onAdLoadFailed(InMobiInterstitial ad,
-                                                       InMobiAdRequestStatus status) {
-                                String message = status == null ? "Unknown error" : status.getMessage();
-                                runOnUiThread(() -> {
-                                    interstitialLoading = false;
-                                    interstitialReady = false;
-                                    Log.e(TAG, "InMobi interstitial load failed: " + message);
-                                    updateAdStatus("AD: NOT AVAILABLE - " + message,
-                                            Color.rgb(220, 120, 80));
-                                });
-                            }
-
-                            @Override
-                            public void onAdFetchSuccessful(InMobiInterstitial ad, AdMetaInfo info) {
-                                Log.i(TAG, "InMobi interstitial fetched.");
-                            }
-
-                            @Override
-                            public void onAdClicked(InMobiInterstitial ad, Map<Object, Object> map) {
-                                Log.i(TAG, "InMobi interstitial click callback.");
-                            }
-
-                            @Override
-                            public void onAdWillDisplay(InMobiInterstitial ad) {
-                                Log.i(TAG, "InMobi interstitial will display.");
-                            }
-
-                            @Override
-                            public void onAdDisplayed(InMobiInterstitial ad, AdMetaInfo info) {
-                                runOnUiThread(() -> updateAdStatus("AD: DISPLAYED - INMOBI",
-                                        Color.rgb(70, 180, 110)));
-                            }
-
-                            @Override
-                            public void onAdDisplayFailed(InMobiInterstitial ad) {
-                                runOnUiThread(() -> {
-                                    interstitialReady = false;
-                                    interstitialLoading = false;
-                                    updateAdStatus("AD: DISPLAY FAILED - RETRYING",
-                                            Color.rgb(220, 120, 80));
-                                    loadInterstitialAd();
-                                });
-                            }
-
-                            @Override
-                            public void onAdDismissed(InMobiInterstitial ad) {
-                                runOnUiThread(() -> {
-                                    interstitialReady = false;
-                                    interstitialLoading = false;
-                                    updateAdStatus("AD: CLOSED - LOADING NEXT AD", Color.GRAY);
-                                    loadInterstitialAd();
-                                });
-                            }
-
-                            @Override
-                            public void onUserLeftApplication(InMobiInterstitial ad) {
-                                Log.i(TAG, "User left application from InMobi ad.");
-                            }
-
-                            @Override
-                            public void onRewardsUnlocked(InMobiInterstitial ad,
-                                                          Map<Object, Object> rewards) {
-                                Log.i(TAG, "InMobi rewards callback.");
-                            }
-
-                            @Override
-                            public void onAdImpression(InMobiInterstitial ad) {
-                                Log.i(TAG, "InMobi impression callback.");
-                            }
-                        });
-            }
-
-            interstitialAd.load();
+                @Override
+                public void onFailedToReceiveAd(Ad ad) {
+                    String error = ad == null ? "No error details" : ad.getErrorMessage();
+                    runOnUiThread(() -> {
+                        interstitialLoading = false;
+                        interstitialAd = null;
+                        Log.e(TAG, "Start.io interstitial load failed: " + error);
+                        updateAdStatus("AD: NO FILL / LOAD FAILED - " + error,
+                                Color.rgb(220, 120, 80));
+                    });
+                }
+            });
         } catch (RuntimeException e) {
             interstitialLoading = false;
-            interstitialReady = false;
-            Log.e(TAG, "Could not request InMobi interstitial.", e);
+            interstitialAd = null;
+            Log.e(TAG, "Could not request Start.io interstitial.", e);
             updateAdStatus("AD: REQUEST ERROR - " + e.getMessage(),
                     Color.rgb(220, 120, 80));
+        }
+    }
+
+    private void showInterstitialAfterTorchAction() {
+        if (!sdkInitialized) return;
+
+        long now = System.currentTimeMillis();
+        if (lastAdShownAt != 0L && now - lastAdShownAt < AD_COOLDOWN_MS) {
+            if (interstitialAd == null && !interstitialLoading) loadInterstitialAd();
+            return;
+        }
+
+        if (interstitialAd == null) {
+            Log.i(TAG, "Start.io interstitial not ready; flashlight action continues without an ad.");
+            if (!interstitialLoading) loadInterstitialAd();
+            return;
+        }
+
+        StartAppAd adToShow = interstitialAd;
+        interstitialAd = null;
+        lastAdShownAt = now;
+
+        try {
+            adToShow.showAd(new AdDisplayListener() {
+                @Override
+                public void adHidden(Ad ad) {
+                    runOnUiThread(() -> {
+                        updateAdStatus("AD: CLOSED - LOADING NEXT TEST AD", Color.GRAY);
+                        loadInterstitialAd();
+                    });
+                }
+
+                @Override
+                public void adDisplayed(Ad ad) {
+                    runOnUiThread(() -> updateAdStatus("AD: TEST AD DISPLAYED",
+                            Color.rgb(70, 180, 110)));
+                }
+
+                @Override
+                public void adClicked(Ad ad) {
+                    Log.i(TAG, "Start.io ad clicked.");
+                }
+
+                @Override
+                public void adNotDisplayed(Ad ad) {
+                    runOnUiThread(() -> {
+                        updateAdStatus("AD: DISPLAY FAILED - RELOADING",
+                                Color.rgb(220, 120, 80));
+                        loadInterstitialAd();
+                    });
+                }
+            });
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Start.io interstitial display failed.", e);
+            updateAdStatus("AD: DISPLAY ERROR - " + e.getMessage(),
+                    Color.rgb(220, 120, 80));
+            loadInterstitialAd();
         }
     }
 
@@ -296,7 +267,7 @@ public class MainActivity extends Activity {
             public void onAvailable(Network network) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    if (sdkInitialized && !interstitialReady && !interstitialLoading) {
+                    if (sdkInitialized && interstitialAd == null && !interstitialLoading) {
                         updateAdStatus("AD: INTERNET RESTORED - RETRYING...",
                                 Color.rgb(70, 150, 220));
                         loadInterstitialAd();
@@ -307,7 +278,7 @@ public class MainActivity extends Activity {
             @Override
             public void onLost(Network network) {
                 runOnUiThread(() -> {
-                    if (!interstitialReady && !isFinishing() && !isDestroyed()) {
+                    if (interstitialAd == null && !isFinishing() && !isDestroyed()) {
                         updateAdStatus("AD: WAITING FOR INTERNET...", Color.GRAY);
                     }
                 });
@@ -341,26 +312,6 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         registerNetworkCallback();
-    }
-
-    private void showInterstitialAfterTorchAction() {
-        if (!interstitialReady || interstitialAd == null) {
-            Log.i(TAG, "InMobi interstitial not ready; flashlight action continues without an ad.");
-            if (sdkInitialized && !interstitialLoading) loadInterstitialAd();
-            return;
-        }
-
-        interstitialReady = false;
-        Log.i(TAG, "Showing InMobi interstitial after flashlight action.");
-        try {
-            interstitialAd.show();
-        } catch (RuntimeException e) {
-            Log.e(TAG, "InMobi interstitial show failed.", e);
-            updateAdStatus("AD: DISPLAY ERROR - " + e.getMessage(),
-                    Color.rgb(220, 120, 80));
-            interstitialLoading = false;
-            loadInterstitialAd();
-        }
     }
 
     private void findFlashCamera() {
