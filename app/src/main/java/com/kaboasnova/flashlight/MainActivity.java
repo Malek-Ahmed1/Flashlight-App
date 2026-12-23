@@ -132,8 +132,8 @@ public class MainActivity extends Activity {
         updateAdStatus("AD: INITIALIZING START.IO...", Color.GRAY);
 
         try {
-            // Keep test ads enabled until the publisher integration is verified.
-            StartAppSDK.setTestAdsEnabled(true);
+            // Disable test ads for the Uptodown live-ad validation build.
+            StartAppSDK.setTestAdsEnabled(false);
             StartAppSDK.initParams(this, STARTIO_APP_ID)
                     .setReturnAdsEnabled(false)
                     .setCallback(() -> runOnUiThread(() -> {
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         sdkInitialized = true;
                         Log.i(TAG, "Start.io SDK initialized. SDK=" + StartAppSDK.getVersion());
-                        updateAdStatus("AD: START.IO READY - LOADING TEST AD", Color.rgb(70, 150, 220));
+                        updateAdStatus("AD: START.IO READY - LOADING LIVE AD", Color.rgb(70, 150, 220));
                         loadInterstitialAd();
                     }))
                     .init();
@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         interstitialAd = newAd;
                         Log.i(TAG, "Start.io interstitial loaded.");
-                        updateAdStatus("AD: TEST INTERSTITIAL LOADED", Color.rgb(70, 180, 110));
+                        updateAdStatus("AD: INTERSTITIAL LOADED", Color.rgb(70, 180, 110));
                     });
                 }
 
@@ -226,14 +226,14 @@ public class MainActivity extends Activity {
                 @Override
                 public void adHidden(Ad ad) {
                     runOnUiThread(() -> {
-                        updateAdStatus("AD: CLOSED - LOADING NEXT TEST AD", Color.GRAY);
+                        updateAdStatus("AD: CLOSED - LOADING NEXT AD", Color.GRAY);
                         loadInterstitialAd();
                     });
                 }
 
                 @Override
                 public void adDisplayed(Ad ad) {
-                    runOnUiThread(() -> updateAdStatus("AD: TEST AD DISPLAYED",
+                    runOnUiThread(() -> updateAdStatus("AD: AD DISPLAYED",
                             Color.rgb(70, 180, 110)));
                 }
 
