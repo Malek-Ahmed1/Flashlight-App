@@ -26,10 +26,13 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build release APK
-        run: gradle assembleRelease
+      - name: Build RELEASE APK
+        run: gradle --no-daemon clean assembleRelease
 
-      - name: Upload release APK
+      - name: Verify RELEASE APK exists
+        run: test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload RELEASE APK
         uses: actions/upload-artifact@v4
         with:
           name: flashlight-release-test-apk
