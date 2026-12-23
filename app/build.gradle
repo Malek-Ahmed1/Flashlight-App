@@ -14,6 +14,15 @@ android {
         versionName '1.0'
     }
 
+    buildTypes {
+        release {
+            // Temporary signing for the Uptodown/Start.io validation build only.
+            // Replace with a permanent private release keystore before the real app.
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
