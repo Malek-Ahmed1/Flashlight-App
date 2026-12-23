@@ -48,7 +48,6 @@ public class MainActivity extends Activity {
 
     private Button torchButton;
     private TextView statusText;
-    private TextView adStatusText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
