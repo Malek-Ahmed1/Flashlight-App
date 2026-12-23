@@ -93,17 +93,6 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(24);
         content.addView(statusText, statusParams);
 
-        adStatusText = new TextView(this);
-        adStatusText.setText("AD: START.IO INITIALIZING...");
-        adStatusText.setTextColor(Color.GRAY);
-        adStatusText.setTextSize(10);
-        adStatusText.setGravity(Gravity.CENTER);
-        adStatusText.setPadding(dp(8), dp(8), dp(8), dp(8));
-        adStatusText.setMaxLines(6);
-        adStatusText.setHorizontallyScrolling(false);
-        adStatusText.setTextIsSelectable(true);
-        content.addView(adStatusText, new LinearLayout.LayoutParams(-1, dp(104)));
-
         torchButton = new Button(this);
         torchButton.setText("TURN ON");
         torchButton.setTextSize(18);
@@ -153,11 +142,9 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Ad diagnostics are kept in Logcat only and are never shown to app users.
     private void updateAdStatus(String message, int color) {
-        if (adStatusText != null) {
-            adStatusText.setText(message);
-            adStatusText.setTextColor(color);
-        }
+        Log.d(TAG, message);
     }
 
     private void loadInterstitialAd() {
