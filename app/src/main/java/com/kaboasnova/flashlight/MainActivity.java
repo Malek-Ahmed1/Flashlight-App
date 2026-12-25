@@ -13,10 +13,14 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -32,6 +36,7 @@ public class MainActivity extends Activity {
     private static final String STARTIO_APP_ID = "211205423";
     private static final long AD_COOLDOWN_MS = 60_000L;
 
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private CameraManager cameraManager;
     private String cameraId;
     private boolean isTorchOn = false;
@@ -47,7 +52,30 @@ public class MainActivity extends Activity {
     private boolean networkCallbackRegistered = false;
 
     private Button torchButton;
+    private Button sosButton;
+    private Button strobeButton;
+    private Button timerButton;
     private TextView statusText;
+    private TextView speedText;
+
+    private boolean sosActive = false;
+    private boolean strobeActive = false;
+    private int strobeIntervalMs = 400;
+    private int timerMinutes = 0;
+    private Runnable modeRunnable;
+    private Runnable timerRunnable;
+
+    private final int[] sosDurations = {
+            180, 180, 180, 180, 180, 550,
+            550, 180, 550, 180, 550, 550,
+            180, 180, 180, 180, 180, 1400
+    };
+    private final boolean[] sosStates = {
+            true, false, true, false, true, false,
+            true, false, true, false, true, false,
+            true, false, true, false, true, false
+    };
+    private int sosStep = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,20 +88,20 @@ public class MainActivity extends Activity {
 
         if (cameraId == null) {
             statusText.setText("This device has no available flashlight.");
-            torchButton.setEnabled(false);
+            setControlsEnabled(false);
         }
     }
 
     private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(13, 18, 30));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.rgb(13, 18, 30));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER);
-        content.setPadding(dp(24), dp(24), dp(24), dp(24));
-        root.addView(content, new LinearLayout.LayoutParams(-1, -1));
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(dp(24), dp(22), dp(24), dp(28));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
         title.setText("KABOAS NOVA");
@@ -81,46 +109,120 @@ public class MainActivity extends Activity {
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         title.setLetterSpacing(0.12f);
-        content.addView(title, new LinearLayout.LayoutParams(-1, dp(60)));
+        content.addView(title, new LinearLayout.LayoutParams(-1, dp(52)));
 
         statusText = new TextView(this);
         statusText.setText("FLASHLIGHT IS OFF");
         statusText.setTextColor(Color.LTGRAY);
         statusText.setTextSize(14);
         statusText.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(64));
-        statusParams.topMargin = dp(24);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(54));
+        statusParams.topMargin = dp(8);
         content.addView(statusText, statusParams);
 
-        torchButton = new Button(this);
-        torchButton.setText("TURN ON");
-        torchButton.setTextSize(18);
-        torchButton.setAllCaps(false);
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, dp(64));
-        buttonParams.setMargins(dp(12), dp(24), dp(12), dp(12));
-        content.addView(torchButton, buttonParams);
+        torchButton = makeButton("TURN ON", 18);
+        LinearLayout.LayoutParams torchParams = new LinearLayout.LayoutParams(-1, dp(58));
+        torchParams.setMargins(dp(8), dp(12), dp(8), dp(18));
+        content.addView(torchButton, torchParams);
         torchButton.setOnClickListener(v -> toggleTorch());
+
+        TextView toolsTitle = new TextView(this);
+        toolsTitle.setText("FLASHLIGHT TOOLS");
+        toolsTitle.setTextColor(Color.WHITE);
+        toolsTitle.setTextSize(14);
+        toolsTitle.setGravity(Gravity.CENTER);
+        toolsTitle.setLetterSpacing(0.08f);
+        content.addView(toolsTitle, new LinearLayout.LayoutParams(-1, dp(38)));
+
+        sosButton = makeButton("SOS EMERGENCY MODE: OFF", 14);
+        content.addView(sosButton, matchHeight(dp(50)));
+        sosButton.setOnClickListener(v -> toggleSos());
+
+        strobeButton = makeButton("STROBE MODE: OFF", 14);
+        LinearLayout.LayoutParams strobeParams = matchHeight(dp(50));
+        strobeParams.topMargin = dp(10);
+        content.addView(strobeButton, strobeParams);
+        strobeButton.setOnClickListener(v -> toggleStrobe());
+
+        speedText = new TextView(this);
+        speedText.setText("Strobe speed: 400 ms");
+        speedText.setTextColor(Color.LTGRAY);
+        speedText.setTextSize(13);
+        speedText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams speedLabelParams = matchHeight(dp(34));
+        speedLabelParams.topMargin = dp(8);
+        content.addView(speedText, speedLabelParams);
+
+        SeekBar speedBar = new SeekBar(this);
+        speedBar.setMax(18);
+        speedBar.setProgress(6);
+        content.addView(speedBar, matchHeight(dp(42)));
+        speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                strobeIntervalMs = 100 + progress * 50;
+                speedText.setText("Strobe speed: " + strobeIntervalMs + " ms");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+
+        timerButton = makeButton("AUTO OFF TIMER: OFF", 14);
+        LinearLayout.LayoutParams timerParams = matchHeight(dp(50));
+        timerParams.topMargin = dp(12);
+        content.addView(timerButton, timerParams);
+        timerButton.setOnClickListener(v -> cycleAutoOffTimer());
+
+        TextView timerHint = new TextView(this);
+        timerHint.setText("Tap the timer to choose OFF, 1, 5 or 10 minutes.");
+        timerHint.setTextColor(Color.GRAY);
+        timerHint.setTextSize(12);
+        timerHint.setGravity(Gravity.CENTER);
+        content.addView(timerHint, matchHeight(dp(34)));
 
         TextView footer = new TextView(this);
         footer.setText("Simple • Fast • Reliable");
         footer.setTextColor(Color.GRAY);
         footer.setTextSize(12);
         footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, dp(48));
-        footerParams.topMargin = dp(24);
+        LinearLayout.LayoutParams footerParams = matchHeight(dp(42));
+        footerParams.topMargin = dp(12);
         content.addView(footer, footerParams);
 
-        setContentView(root);
+        setContentView(scroll);
+    }
+
+    private Button makeButton(String label, int textSize) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(textSize);
+        button.setAllCaps(false);
+        button.setTextColor(Color.WHITE);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(48, 65, 91)));
+        return button;
+    }
+
+    private LinearLayout.LayoutParams matchHeight(int height) {
+        return new LinearLayout.LayoutParams(-1, height);
+    }
+
+    private void setControlsEnabled(boolean enabled) {
+        torchButton.setEnabled(enabled);
+        sosButton.setEnabled(enabled);
+        strobeButton.setEnabled(enabled);
+        timerButton.setEnabled(enabled);
+    }
+
+    private void updateTorchUi() {
+        statusText.setText(isTorchOn ? "FLASHLIGHT IS ON" : "FLASHLIGHT IS OFF");
+        torchButton.setText(isTorchOn ? "TURN OFF" : "TURN ON");
+        torchButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                isTorchOn ? Color.rgb(190, 65, 60) : Color.rgb(55, 112, 205)));
     }
 
     private void initializeStartIo() {
         if (sdkInitialized || sdkInitializing || isFinishing()) return;
-
         sdkInitializing = true;
-        updateAdStatus("AD: INITIALIZING START.IO...", Color.GRAY);
-
         try {
-            // Disable test ads for the Uptodown live-ad validation build.
             StartAppSDK.setTestAdsEnabled(false);
             StartAppSDK.initParams(this, STARTIO_APP_ID)
                     .setReturnAdsEnabled(false)
@@ -129,53 +231,36 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         sdkInitialized = true;
                         Log.i(TAG, "Start.io SDK initialized. SDK=" + StartAppSDK.getVersion());
-                        updateAdStatus("AD: START.IO READY - LOADING LIVE AD", Color.rgb(70, 150, 220));
                         loadInterstitialAd();
                     }))
                     .init();
         } catch (RuntimeException e) {
             sdkInitializing = false;
             Log.e(TAG, "Start.io initialization failed.", e);
-            updateAdStatus("AD: START.IO INIT ERROR - " + e.getMessage(),
-                    Color.rgb(220, 120, 80));
         }
-    }
-
-    // Ad diagnostics are kept in Logcat only and are never shown to app users.
-    private void updateAdStatus(String message, int color) {
-        Log.d(TAG, message);
     }
 
     private void loadInterstitialAd() {
         if (!sdkInitialized || interstitialLoading || interstitialAd != null
                 || isFinishing() || isDestroyed()) return;
-
         interstitialLoading = true;
-        updateAdStatus("AD: REQUESTING START.IO INTERSTITIAL...", Color.GRAY);
-
         try {
             StartAppAd newAd = new StartAppAd(this);
             newAd.loadAd(new AdEventListener() {
-                @Override
-                public void onReceiveAd(Ad ad) {
+                @Override public void onReceiveAd(Ad ad) {
                     runOnUiThread(() -> {
                         interstitialLoading = false;
                         if (isFinishing() || isDestroyed()) return;
                         interstitialAd = newAd;
                         Log.i(TAG, "Start.io interstitial loaded.");
-                        updateAdStatus("AD: INTERSTITIAL LOADED", Color.rgb(70, 180, 110));
                     });
                 }
-
-                @Override
-                public void onFailedToReceiveAd(Ad ad) {
+                @Override public void onFailedToReceiveAd(Ad ad) {
                     String error = ad == null ? "No error details" : ad.getErrorMessage();
                     runOnUiThread(() -> {
                         interstitialLoading = false;
                         interstitialAd = null;
                         Log.e(TAG, "Start.io interstitial load failed: " + error);
-                        updateAdStatus("AD: NO FILL / LOAD FAILED - " + error,
-                                Color.rgb(220, 120, 80));
                     });
                 }
             });
@@ -183,98 +268,54 @@ public class MainActivity extends Activity {
             interstitialLoading = false;
             interstitialAd = null;
             Log.e(TAG, "Could not request Start.io interstitial.", e);
-            updateAdStatus("AD: REQUEST ERROR - " + e.getMessage(),
-                    Color.rgb(220, 120, 80));
         }
     }
 
     private void showInterstitialAfterTorchAction() {
         if (!sdkInitialized) return;
-
         long now = System.currentTimeMillis();
         if (lastAdShownAt != 0L && now - lastAdShownAt < AD_COOLDOWN_MS) {
             if (interstitialAd == null && !interstitialLoading) loadInterstitialAd();
             return;
         }
-
         if (interstitialAd == null) {
-            Log.i(TAG, "Start.io interstitial not ready; flashlight action continues without an ad.");
             if (!interstitialLoading) loadInterstitialAd();
             return;
         }
-
         StartAppAd adToShow = interstitialAd;
         interstitialAd = null;
         lastAdShownAt = now;
-
         try {
             adToShow.showAd(new AdDisplayListener() {
-                @Override
-                public void adHidden(Ad ad) {
-                    runOnUiThread(() -> {
-                        updateAdStatus("AD: CLOSED - LOADING NEXT AD", Color.GRAY);
-                        loadInterstitialAd();
-                    });
+                @Override public void adHidden(Ad ad) {
+                    runOnUiThread(() -> loadInterstitialAd());
                 }
-
-                @Override
-                public void adDisplayed(Ad ad) {
-                    runOnUiThread(() -> updateAdStatus("AD: AD DISPLAYED",
-                            Color.rgb(70, 180, 110)));
-                }
-
-                @Override
-                public void adClicked(Ad ad) {
-                    Log.i(TAG, "Start.io ad clicked.");
-                }
-
-                @Override
-                public void adNotDisplayed(Ad ad) {
-                    runOnUiThread(() -> {
-                        updateAdStatus("AD: DISPLAY FAILED - RELOADING",
-                                Color.rgb(220, 120, 80));
-                        loadInterstitialAd();
-                    });
+                @Override public void adDisplayed(Ad ad) { }
+                @Override public void adClicked(Ad ad) { Log.i(TAG, "Start.io ad clicked."); }
+                @Override public void adNotDisplayed(Ad ad) {
+                    runOnUiThread(() -> loadInterstitialAd());
                 }
             });
         } catch (RuntimeException e) {
             Log.e(TAG, "Start.io interstitial display failed.", e);
-            updateAdStatus("AD: DISPLAY ERROR - " + e.getMessage(),
-                    Color.rgb(220, 120, 80));
             loadInterstitialAd();
         }
     }
 
     private void registerNetworkCallback() {
         if (connectivityManager == null || networkCallbackRegistered) return;
-
         networkCallback = new ConnectivityManager.NetworkCallback() {
-            @Override
-            public void onAvailable(Network network) {
+            @Override public void onAvailable(Network network) {
                 runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (sdkInitialized && interstitialAd == null && !interstitialLoading) {
-                        updateAdStatus("AD: INTERNET RESTORED - RETRYING...",
-                                Color.rgb(70, 150, 220));
+                    if (!isFinishing() && !isDestroyed()
+                            && sdkInitialized && interstitialAd == null && !interstitialLoading) {
                         loadInterstitialAd();
                     }
                 });
             }
-
-            @Override
-            public void onLost(Network network) {
-                runOnUiThread(() -> {
-                    if (interstitialAd == null && !isFinishing() && !isDestroyed()) {
-                        updateAdStatus("AD: WAITING FOR INTERNET...", Color.GRAY);
-                    }
-                });
-            }
         };
-
         NetworkRequest request = new NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build();
-
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build();
         try {
             connectivityManager.registerNetworkCallback(request, networkCallback);
             networkCallbackRegistered = true;
@@ -285,17 +326,13 @@ public class MainActivity extends Activity {
 
     private void unregisterNetworkCallback() {
         if (connectivityManager == null || networkCallback == null || !networkCallbackRegistered) return;
-        try {
-            connectivityManager.unregisterNetworkCallback(networkCallback);
-        } catch (RuntimeException e) {
-            Log.w(TAG, "Could not unregister network callback.", e);
-        }
+        try { connectivityManager.unregisterNetworkCallback(networkCallback); }
+        catch (RuntimeException e) { Log.w(TAG, "Could not unregister network callback.", e); }
         networkCallbackRegistered = false;
         networkCallback = null;
     }
 
-    @Override
-    protected void onStart() {
+    @Override protected void onStart() {
         super.onStart();
         registerNetworkCallback();
     }
@@ -319,31 +356,20 @@ public class MainActivity extends Activity {
 
     private void toggleTorch() {
         if (cameraId == null) return;
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
             return;
         }
-
-        toggleTorchAndThenShowAd();
-    }
-
-    private void toggleTorchAndThenShowAd() {
-        if (setTorch(!isTorchOn)) {
-            showInterstitialAfterTorchAction();
-        }
+        stopSpecialModes();
+        if (setTorch(!isTorchOn)) showInterstitialAfterTorchAction();
     }
 
     private boolean setTorch(boolean enabled) {
         try {
             cameraManager.setTorchMode(cameraId, enabled);
             isTorchOn = enabled;
-            statusText.setText(enabled ? "FLASHLIGHT IS ON" : "FLASHLIGHT IS OFF");
-            torchButton.setText(enabled ? "TURN OFF" : "TURN ON");
-            torchButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    enabled ? Color.rgb(220, 75, 65) : Color.rgb(70, 125, 230)));
-            torchButton.setTextColor(Color.WHITE);
+            updateTorchUi();
             return true;
         } catch (CameraAccessException | IllegalArgumentException e) {
             Toast.makeText(this, "Could not change flashlight state.", Toast.LENGTH_SHORT).show();
@@ -354,31 +380,123 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    private boolean ensureCameraPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+            return false;
+        }
+        return true;
+    }
+
+    private void toggleSos() {
+        if (!ensureCameraPermission() || cameraId == null) return;
+        if (sosActive) {
+            stopSpecialModes();
+            return;
+        }
+        stopSpecialModes();
+        sosActive = true;
+        sosStep = 0;
+        sosButton.setText("STOP SOS MODE");
+        strobeButton.setText("STROBE MODE: OFF");
+        runSosStep();
+    }
+
+    private void runSosStep() {
+        if (!sosActive || isFinishing()) return;
+        setTorch(sosStates[sosStep]);
+        int delay = sosDurations[sosStep];
+        sosStep = (sosStep + 1) % sosDurations.length;
+        modeRunnable = this::runSosStep;
+        handler.postDelayed(modeRunnable, delay);
+    }
+
+    private void toggleStrobe() {
+        if (!ensureCameraPermission() || cameraId == null) return;
+        if (strobeActive) {
+            stopSpecialModes();
+            return;
+        }
+        stopSpecialModes();
+        strobeActive = true;
+        strobeButton.setText("STOP STROBE MODE");
+        sosButton.setText("SOS EMERGENCY MODE: OFF");
+        runStrobeStep();
+    }
+
+    private void runStrobeStep() {
+        if (!strobeActive || isFinishing()) return;
+        setTorch(!isTorchOn);
+        modeRunnable = this::runStrobeStep;
+        handler.postDelayed(modeRunnable, strobeIntervalMs);
+    }
+
+    private void stopSpecialModes() {
+        sosActive = false;
+        strobeActive = false;
+        if (modeRunnable != null) handler.removeCallbacks(modeRunnable);
+        modeRunnable = null;
+        sosButton.setText("SOS EMERGENCY MODE: OFF");
+        strobeButton.setText("STROBE MODE: OFF");
+        if (isTorchOn) setTorch(false);
+    }
+
+    private void cycleAutoOffTimer() {
+        if (timerMinutes == 0) timerMinutes = 1;
+        else if (timerMinutes == 1) timerMinutes = 5;
+        else if (timerMinutes == 5) timerMinutes = 10;
+        else timerMinutes = 0;
+
+        if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
+        timerRunnable = null;
+        if (timerMinutes == 0) {
+            timerButton.setText("AUTO OFF TIMER: OFF");
+            return;
+        }
+
+        final int selectedMinutes = timerMinutes;
+        timerButton.setText("AUTO OFF: " + selectedMinutes + " MIN");
+        timerRunnable = () -> {
+            stopSpecialModes();
+            if (isTorchOn) setTorch(false);
+            timerMinutes = 0;
+            timerRunnable = null;
+            timerButton.setText("AUTO OFF TIMER: OFF");
+            Toast.makeText(this, "Flashlight timer finished.", Toast.LENGTH_SHORT).show();
+        };
+        handler.postDelayed(timerRunnable, selectedMinutes * 60_000L);
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == CAMERA_PERMISSION_REQUEST && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            toggleTorchAndThenShowAd();
+            Toast.makeText(this, "Camera permission granted. Tap the feature again to start.", Toast.LENGTH_SHORT).show();
         } else if (requestCode == CAMERA_PERMISSION_REQUEST) {
             Toast.makeText(this, "Camera permission was denied.", Toast.LENGTH_SHORT).show();
         }
     }
 
-    @Override
-    protected void onStop() {
+    @Override protected void onStop() {
         unregisterNetworkCallback();
+        stopSpecialModes();
+        if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
+        timerRunnable = null;
+        timerMinutes = 0;
+        if (timerButton != null) timerButton.setText("AUTO OFF TIMER: OFF");
         if (isTorchOn && cameraManager != null && cameraId != null) {
             try {
                 cameraManager.setTorchMode(cameraId, false);
                 isTorchOn = false;
+                updateTorchUi();
             } catch (CameraAccessException | RuntimeException ignored) { }
         }
         super.onStop();
     }
 
-    @Override
-    protected void onDestroy() {
+    @Override protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         interstitialAd = null;
         super.onDestroy();
     }
