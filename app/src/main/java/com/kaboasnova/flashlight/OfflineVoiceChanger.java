@@ -120,7 +120,7 @@ final class OfflineVoiceChanger {
                     int delay = Math.min(i, 6500);
                     if (delay > 0) v += out[(i - delay) * channels + c] * 0.42f;
                 } else if (effect == 6) { // Demon: distortion
-                    v = Math.tanh(v / 8500.0) * 17000.0;
+                    v = (float)(Math.tanh(v / 8500.0) * 17000.0);
                 } else if (effect == 7) { // Hacker: metallic ring + mild distortion
                     v *= (float)(0.65 + 0.35 * Math.sin(2.0 * Math.PI * 72.0 * i / 22050.0));
                     v = Math.max(-24000, Math.min(24000, v * 1.25f));
