@@ -156,181 +156,115 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int currentPage = 0;
+
     private void buildScreen() {
         screenRoot = new FrameLayout(this);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(13, 18, 30));
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.setPadding(dp(24), dp(22), dp(24), dp(28));
-        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-
-        TextView title = new TextView(this);
-        title.setText("KABOAS NOVA");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(22);
-        title.setGravity(Gravity.CENTER);
-        title.setLetterSpacing(0.12f);
-        content.addView(title, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        statusText = new TextView(this);
-        statusText.setText("FLASHLIGHT IS OFF");
-        statusText.setTextColor(Color.LTGRAY);
-        statusText.setTextSize(14);
-        statusText.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(54));
-        statusParams.topMargin = dp(8);
-        content.addView(statusText, statusParams);
-
-        torchButton = makeButton("TURN ON", 18);
-        LinearLayout.LayoutParams torchParams = new LinearLayout.LayoutParams(-1, dp(58));
-        torchParams.setMargins(dp(8), dp(12), dp(8), dp(18));
-        content.addView(torchButton, torchParams);
-        torchButton.setOnClickListener(v -> toggleTorch());
-
-        TextView toolsTitle = new TextView(this);
-        toolsTitle.setText("FLASHLIGHT TOOLS");
-        toolsTitle.setTextColor(Color.WHITE);
-        toolsTitle.setTextSize(14);
-        toolsTitle.setGravity(Gravity.CENTER);
-        toolsTitle.setLetterSpacing(0.08f);
-        content.addView(toolsTitle, new LinearLayout.LayoutParams(-1, dp(38)));
-
-        sosButton = makeButton("SOS EMERGENCY MODE: OFF", 14);
-        content.addView(sosButton, matchHeight(dp(50)));
-        sosButton.setOnClickListener(v -> toggleSos());
-
-        strobeButton = makeButton("STROBE MODE: OFF", 14);
-        LinearLayout.LayoutParams strobeParams = matchHeight(dp(50));
-        strobeParams.topMargin = dp(10);
-        content.addView(strobeButton, strobeParams);
-        strobeButton.setOnClickListener(v -> toggleStrobe());
-
-        speedText = new TextView(this);
-        speedText.setText("Strobe speed: 400 ms");
-        speedText.setTextColor(Color.LTGRAY);
-        speedText.setTextSize(13);
-        speedText.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams speedLabelParams = matchHeight(dp(34));
-        speedLabelParams.topMargin = dp(8);
-        content.addView(speedText, speedLabelParams);
-
-        SeekBar speedBar = new SeekBar(this);
-        speedBar.setMax(18);
-        speedBar.setProgress(6);
-        content.addView(speedBar, matchHeight(dp(42)));
-        speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                strobeIntervalMs = 100 + progress * 50;
-                speedText.setText("Strobe speed: " + strobeIntervalMs + " ms");
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
-        });
-
-        timerButton = makeButton("AUTO OFF TIMER: OFF", 14);
-        LinearLayout.LayoutParams timerParams = matchHeight(dp(50));
-        timerParams.topMargin = dp(12);
-        content.addView(timerButton, timerParams);
-        timerButton.setOnClickListener(v -> cycleAutoOffTimer());
-
-        TextView timerHint = new TextView(this);
-        timerHint.setText("Tap the timer to choose OFF, 1, 5 or 10 minutes.");
-        timerHint.setTextColor(Color.GRAY);
-        timerHint.setTextSize(12);
-        timerHint.setGravity(Gravity.CENTER);
-        content.addView(timerHint, matchHeight(dp(34)));
-
-        TextView footer = new TextView(this);
-        footer.setText("Simple • Fast • Reliable");
-        footer.setTextColor(Color.GRAY);
-        footer.setTextSize(12);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = matchHeight(dp(42));
-        footerParams.topMargin = dp(12);
-        content.addView(footer, footerParams);
-
-        addUtilityTools(content);
-
-        screenRoot.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(Color.rgb(13,18,30));
+        pageContainer = new FrameLayout(this);
+        shell.addView(pageContainer, new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setBackgroundColor(Color.rgb(22,30,46));
+        String[] names={"Home","Record","Library","More"};
+        for(int i=0;i<names.length;i++){
+            final int p=i;
+            Button n=makeButton(names[i],12);
+            n.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(22,30,46)));
+            nav.addView(n,new LinearLayout.LayoutParams(0,dp(56),1f));
+            n.setOnClickListener(v->showPage(p));
+        }
+        shell.addView(nav,new LinearLayout.LayoutParams(-1,dp(56)));
+        screenRoot.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         setContentView(screenRoot);
+        showPage(0);
     }
 
-    private void addUtilityTools(LinearLayout content) {
-        TextView heading = new TextView(this);
-        heading.setText("EXTRA TOOLS");
-        heading.setTextColor(Color.WHITE);
-        heading.setTextSize(14);
-        heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, dp(18), 0, dp(8));
-        content.addView(heading, matchHeight(dp(42)));
+    private LinearLayout page(String title){
+        ScrollView sc=new ScrollView(this);
+        sc.setFillViewport(true);
+        sc.setBackgroundColor(Color.rgb(13,18,30));
+        LinearLayout c=new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(dp(22),dp(18),dp(22),dp(24));
+        sc.addView(c,new ScrollView.LayoutParams(-1,-2));
+        TextView brand=new TextView(this);
+        brand.setText("KABOAS NOVA");
+        brand.setTextColor(Color.WHITE); brand.setTextSize(21);
+        brand.setGravity(Gravity.CENTER);
+        c.addView(brand,matchHeight(dp(44)));
+        TextView h=new TextView(this);
+        h.setText(title); h.setTextColor(Color.rgb(115,177,255));
+        h.setTextSize(15); h.setGravity(Gravity.CENTER);
+        c.addView(h,matchHeight(dp(42)));
+        pageContainer.removeAllViews();
+        pageContainer.addView(sc,new FrameLayout.LayoutParams(-1,-1));
+        return c;
+    }
 
-        compassText = new TextView(this);
-        compassText.setText("Compass: sensor unavailable");
-        compassText.setTextColor(Color.WHITE);
-        compassText.setTextSize(16);
-        compassText.setGravity(Gravity.CENTER);
-        content.addView(compassText, matchHeight(dp(54)));
+    private void gap(LinearLayout c,int h){ c.addView(new View(this),matchHeight(dp(h))); }
 
-        qiblaText = new TextView(this);
-        qiblaText.setText("Qibla direction: tap below to calculate");
-        qiblaText.setTextColor(Color.LTGRAY);
-        qiblaText.setTextSize(14);
-        qiblaText.setGravity(Gravity.CENTER);
-        content.addView(qiblaText, matchHeight(dp(48)));
-
-        Button qiblaButton = makeButton("CALCULATE QIBLA (SEPARATE)", 14);
-        LinearLayout.LayoutParams qb = matchHeight(dp(48));
-        qb.topMargin = dp(8);
-        content.addView(qiblaButton, qb);
-        qiblaButton.setOnClickListener(v -> requestQiblaLocation());
-
-        screenRecordButton = makeButton("START SCREEN RECORDING", 14);
-        LinearLayout.LayoutParams sr = matchHeight(dp(50));
-        sr.topMargin = dp(14);
-        content.addView(screenRecordButton, sr);
-        screenRecordButton.setOnClickListener(v -> toggleScreenRecording());
-
-        audioRecordButton = makeButton("START VOICE RECORDING", 14);
-        LinearLayout.LayoutParams ar = matchHeight(dp(50));
-        ar.topMargin = dp(8);
-        content.addView(audioRecordButton, ar);
-        audioRecordButton.setOnClickListener(v -> toggleAudioRecording());
-
-        Button changeVoiceButton = makeButton("CHANGE RECORDED VOICE (OFFLINE)", 14);
-        LinearLayout.LayoutParams cvp = matchHeight(dp(50));
-        cvp.topMargin = dp(8);
-        content.addView(changeVoiceButton, cvp);
-        changeVoiceButton.setOnClickListener(v -> showVoiceEffects());
-
-        Button playChangedButton = makeButton("PLAY CHANGED VOICE", 14);
-        LinearLayout.LayoutParams pcp = matchHeight(dp(50));
-        pcp.topMargin = dp(8);
-        content.addView(playChangedButton, pcp);
-        playChangedButton.setOnClickListener(v -> playAudio(changedAudioFile));
-
-        Button libraryButton = makeButton("RECORDINGS LIBRARY", 14);
-        LinearLayout.LayoutParams lbp = matchHeight(dp(50));
-        lbp.topMargin = dp(8);
-        content.addView(libraryButton, lbp);
-        libraryButton.setOnClickListener(v -> showRecordingsLibrary());
-
-        Button importVideoButton = makeButton("IMPORT VIDEO TO EDIT", 14);
-        LinearLayout.LayoutParams ivp = matchHeight(dp(50));
-        ivp.topMargin = dp(8);
-        content.addView(importVideoButton, ivp);
-        importVideoButton.setOnClickListener(v -> importVideo());
-
-        TextView note = new TextView(this);
-        note.setText("Compass and Qibla require device sensors/location. Recordings are saved in this app's Movies and Music folders.");
-        note.setTextColor(Color.GRAY);
-        note.setTextSize(11);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(dp(4), dp(10), dp(4), dp(4));
-        content.addView(note, matchHeight(dp(54)));
+    private void showPage(int p){
+        currentPage=p;
+        if(pageContainer==null)return;
+        if(p==0){
+            LinearLayout c=page("FLASHLIGHT");
+            statusText=new TextView(this); statusText.setText(isTorchOn?"FLASHLIGHT IS ON":"FLASHLIGHT IS OFF");
+            statusText.setTextColor(Color.LTGRAY); statusText.setGravity(Gravity.CENTER);
+            c.addView(statusText,matchHeight(dp(48)));
+            torchButton=makeButton(isTorchOn?"TURN OFF":"TURN ON",19);
+            gap(c,8); c.addView(torchButton,matchHeight(dp(62))); torchButton.setOnClickListener(v->toggleTorch());
+            sosButton=makeButton(sosActive?"STOP SOS MODE":"SOS EMERGENCY MODE: OFF",14);
+            gap(c,18); c.addView(sosButton,matchHeight(dp(50))); sosButton.setOnClickListener(v->toggleSos());
+            strobeButton=makeButton(strobeActive?"STOP STROBE MODE":"STROBE MODE: OFF",14);
+            gap(c,10); c.addView(strobeButton,matchHeight(dp(50))); strobeButton.setOnClickListener(v->toggleStrobe());
+            speedText=new TextView(this); speedText.setText("Strobe speed: "+strobeIntervalMs+" ms");
+            speedText.setTextColor(Color.LTGRAY); speedText.setGravity(Gravity.CENTER);
+            c.addView(speedText,matchHeight(dp(34)));
+            SeekBar bar=new SeekBar(this); bar.setMax(18); bar.setProgress(Math.max(0,Math.min(18,(strobeIntervalMs-100)/50)));
+            c.addView(bar,matchHeight(dp(42)));
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int v,boolean u){strobeIntervalMs=100+v*50;speedText.setText("Strobe speed: "+strobeIntervalMs+" ms");}
+                public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+            });
+            timerButton=makeButton(timerMinutes==0?"AUTO OFF TIMER: OFF":"AUTO OFF: "+timerMinutes+" MIN",14);
+            gap(c,12); c.addView(timerButton,matchHeight(dp(50))); timerButton.setOnClickListener(v->cycleAutoOffTimer());
+            if(cameraId==null){statusText.setText("No flashlight available on this device.");setControlsEnabled(false);}
+        }else if(p==1){
+            LinearLayout c=page("RECORD & IMPORT");
+            TextView hint=new TextView(this); hint.setText("Record audio or screen, or import a video from your phone.");
+            hint.setTextColor(Color.LTGRAY); hint.setGravity(Gravity.CENTER); c.addView(hint,matchHeight(dp(64)));
+            screenRecordButton=makeButton(screenRecording?"STOP SCREEN RECORDING":"START SCREEN RECORDING",14);
+            gap(c,10); c.addView(screenRecordButton,matchHeight(dp(54))); screenRecordButton.setOnClickListener(v->toggleScreenRecording());
+            audioRecordButton=makeButton(audioRecording?"STOP VOICE RECORDING":"START VOICE RECORDING",14);
+            gap(c,10); c.addView(audioRecordButton,matchHeight(dp(54))); audioRecordButton.setOnClickListener(v->toggleAudioRecording());
+            Button imp=makeButton("IMPORT VIDEO FROM PHONE",14); gap(c,10);
+            c.addView(imp,matchHeight(dp(54))); imp.setOnClickListener(v->importVideo());
+            TextView note=new TextView(this); note.setText("Screen capture on this Android version may not include audio.");
+            note.setTextColor(Color.GRAY); note.setGravity(Gravity.CENTER); c.addView(note,matchHeight(dp(58)));
+        }else if(p==2){
+            LinearLayout c=page("MY LIBRARY");
+            TextView hint=new TextView(this); hint.setText("Saved recordings and edited files");
+            hint.setTextColor(Color.LTGRAY); hint.setGravity(Gravity.CENTER); c.addView(hint,matchHeight(dp(54)));
+            Button lib=makeButton("OPEN RECORDINGS LIBRARY",14); gap(c,12);
+            c.addView(lib,matchHeight(dp(54))); lib.setOnClickListener(v->showRecordingsLibrary());
+            Button edit=makeButton("CHANGE VOICE OF SELECTED FILE",14); gap(c,10);
+            c.addView(edit,matchHeight(dp(54))); edit.setOnClickListener(v->showVoiceEffects());
+            Button play=makeButton("PLAY LAST CHANGED AUDIO",14); gap(c,10);
+            c.addView(play,matchHeight(dp(54))); play.setOnClickListener(v->playAudio(changedAudioFile));
+        }else{
+            LinearLayout c=page("COMPASS & QIBLA");
+            compassText=new TextView(this); compassText.setText("Compass: sensor unavailable");
+            compassText.setTextColor(Color.WHITE); compassText.setTextSize(18); compassText.setGravity(Gravity.CENTER);
+            c.addView(compassText,matchHeight(dp(62)));
+            qiblaText=new TextView(this); qiblaText.setText("Qibla direction: tap below to calculate");
+            qiblaText.setTextColor(Color.LTGRAY); qiblaText.setGravity(Gravity.CENTER);
+            c.addView(qiblaText,matchHeight(dp(58)));
+            Button q=makeButton("CALCULATE QIBLA",14); gap(c,10);
+            c.addView(q,matchHeight(dp(52))); q.setOnClickListener(v->requestQiblaLocation());
+        }
     }
 
     private void toggleScreenRecording() {
