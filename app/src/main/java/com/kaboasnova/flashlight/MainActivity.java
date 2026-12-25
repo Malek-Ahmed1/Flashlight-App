@@ -82,6 +82,12 @@ public class MainActivity extends Activity {
     private View rgbOverlay;
     private SensorManager sensorManager;
     private Sensor rotationSensor;
+    private Sensor accelerometerSensor;
+    private Sensor magneticSensor;
+    private final float[] gravityValues = new float[3];
+    private final float[] magneticValues = new float[3];
+    private boolean haveGravity = false;
+    private boolean haveMagnetic = false;
     private TextView compassText;
     private TextView qiblaText;
     private float azimuthDegrees = 0f;
@@ -125,6 +131,8 @@ public class MainActivity extends Activity {
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         buildScreen();
         findFlashCamera();
         initializeStartIo();
@@ -415,7 +423,17 @@ public class MainActivity extends Activity {
         private final float[] rotation = new float[9];
         private final float[] orientation = new float[3];
         @Override public void onSensorChanged(SensorEvent event) {
-            SensorManager.getRotationMatrixFromVector(rotation, event.values);
+            if (event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+                SensorManager.getRotationMatrixFromVector(rotation, event.values);
+            } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+                System.arraycopy(event.values, 0, gravityValues, 0, 3);
+                haveGravity = true;
+                if (!haveMagnetic || !SensorManager.getRotationMatrix(rotation, null, gravityValues, magneticValues)) return;
+            } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
+                System.arraycopy(event.values, 0, magneticValues, 0, 3);
+                haveMagnetic = true;
+                if (!haveGravity || !SensorManager.getRotationMatrix(rotation, null, gravityValues, magneticValues)) return;
+            } else return;
             SensorManager.getOrientation(rotation, orientation);
             azimuthDegrees = (float) ((Math.toDegrees(orientation[0]) + 360.0) % 360.0);
             if (compassText != null) compassText.setText(String.format(Locale.US, "Compass: %.0f°", azimuthDegrees));
@@ -572,8 +590,14 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         registerNetworkCallback();
-        if (rotationSensor != null) sensorManager.registerListener(compassListener, rotationSensor, SensorManager.SENSOR_DELAY_UI);
-        else if (compassText != null) compassText.setText("Compass sensor not supported on this device.");
+        if (rotationSensor != null) {
+            sensorManager.registerListener(compassListener, rotationSensor, SensorManager.SENSOR_DELAY_UI);
+        } else if (accelerometerSensor != null && magneticSensor != null) {
+            sensorManager.registerListener(compassListener, accelerometerSensor, SensorManager.SENSOR_DELAY_UI);
+            sensorManager.registerListener(compassListener, magneticSensor, SensorManager.SENSOR_DELAY_UI);
+        } else if (compassText != null) {
+            compassText.setText("Compass sensor not supported on this device.");
+        }
     }
 
     private void findFlashCamera() {
