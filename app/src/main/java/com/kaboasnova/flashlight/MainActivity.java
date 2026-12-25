@@ -17,6 +17,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -57,6 +60,12 @@ public class MainActivity extends Activity {
     private Button timerButton;
     private TextView statusText;
     private TextView speedText;
+    private FrameLayout screenRoot;
+    private View rgbOverlay;
+    private Button rgbButton;
+    private int rgbRed = 255, rgbGreen = 0, rgbBlue = 0;
+    private float previousScreenBrightness = -1f;
+    private boolean rgbLightActive = false;
 
     private boolean sosActive = false;
     private boolean strobeActive = false;
@@ -93,6 +102,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildScreen() {
+        screenRoot = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Color.rgb(13, 18, 30));
@@ -188,7 +198,69 @@ public class MainActivity extends Activity {
         footerParams.topMargin = dp(12);
         content.addView(footer, footerParams);
 
-        setContentView(scroll);
+        rgbButton = makeButton("RGB SCREEN LIGHT: OFF", 14);
+        LinearLayout.LayoutParams rgbParams = matchHeight(dp(50));
+        rgbParams.topMargin = dp(12);
+        content.addView(rgbButton, rgbParams);
+        rgbButton.setOnClickListener(v -> toggleRgbLight());
+
+        addRgbSlider(content, "RED", 255, 0);
+        addRgbSlider(content, "GREEN", 0, 1);
+        addRgbSlider(content, "BLUE", 0, 2);
+
+        screenRoot.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        rgbOverlay = new View(this);
+        rgbOverlay.setVisibility(View.GONE);
+        rgbOverlay.setOnClickListener(v -> toggleRgbLight());
+        screenRoot.addView(rgbOverlay, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+    }
+
+    private void addRgbSlider(LinearLayout content, String label, int initial, int channel) {
+        TextView caption = new TextView(this);
+        caption.setText(label);
+        caption.setTextColor(Color.LTGRAY);
+        caption.setTextSize(12);
+        caption.setGravity(Gravity.CENTER);
+        content.addView(caption, matchHeight(dp(25)));
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(255);
+        bar.setProgress(initial);
+        content.addView(bar, matchHeight(dp(38)));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) {
+                if (channel == 0) rgbRed = value;
+                else if (channel == 1) rgbGreen = value;
+                else rgbBlue = value;
+                updateRgbColor();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+    }
+
+    private void toggleRgbLight() {
+        if (!rgbLightActive) {
+            previousScreenBrightness = getWindow().getAttributes().screenBrightness;
+            WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.screenBrightness = 1.0f;
+            getWindow().setAttributes(params);
+            rgbLightActive = true;
+            rgbOverlay.setVisibility(View.VISIBLE);
+            rgbButton.setText("RGB SCREEN LIGHT: ON • TAP SCREEN TO EXIT");
+            updateRgbColor();
+        } else {
+            rgbLightActive = false;
+            rgbOverlay.setVisibility(View.GONE);
+            rgbButton.setText("RGB SCREEN LIGHT: OFF");
+            WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.screenBrightness = previousScreenBrightness;
+            getWindow().setAttributes(params);
+        }
+    }
+
+    private void updateRgbColor() {
+        if (rgbOverlay != null) rgbOverlay.setBackgroundColor(Color.rgb(rgbRed, rgbGreen, rgbBlue));
     }
 
     private Button makeButton(String label, int textSize) {
