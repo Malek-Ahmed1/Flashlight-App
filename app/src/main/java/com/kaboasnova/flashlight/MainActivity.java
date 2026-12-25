@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.hardware.GeomagneticField;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -85,6 +86,7 @@ public class MainActivity extends Activity {
     private TextView qiblaText;
     private float azimuthDegrees = 0f;
     private float qiblaBearing = Float.NaN;
+    private float magneticDeclination = 0f;
     private LocationManager locationManager;
     private Button screenRecordButton;
     private Button audioRecordButton;
@@ -391,6 +393,9 @@ public class MainActivity extends Activity {
             double y = Math.sin(dLon);
             double x = Math.cos(lat1) * Math.tan(lat2) - Math.sin(lat1) * Math.cos(dLon);
             qiblaBearing = (float) ((Math.toDegrees(Math.atan2(y, x)) + 360.0) % 360.0);
+            GeomagneticField field = new GeomagneticField((float) best.getLatitude(),
+                    (float) best.getLongitude(), (float) best.getAltitude(), best.getTime());
+            magneticDeclination = field.getDeclination();
             updateQiblaText();
         } catch (SecurityException e) {
             qiblaText.setText("Location permission is required for Qibla.");
@@ -399,7 +404,8 @@ public class MainActivity extends Activity {
 
     private void updateQiblaText() {
         if (Float.isNaN(qiblaBearing)) return;
-        float relative = (qiblaBearing - azimuthDegrees + 360f) % 360f;
+        float trueHeading = (azimuthDegrees + magneticDeclination + 360f) % 360f;
+        float relative = (qiblaBearing - trueHeading + 360f) % 360f;
         qiblaText.setText(String.format(Locale.US,
                 "Qibla: %.0f° from North  |  Turn %.0f° clockwise from current heading",
                 qiblaBearing, relative));
