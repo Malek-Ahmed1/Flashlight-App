@@ -230,12 +230,6 @@ public class MainActivity extends Activity {
         footerParams.topMargin = dp(12);
         content.addView(footer, footerParams);
 
-        rgbButton = makeButton("RGB SCREEN LIGHT: OFF", 14);
-        LinearLayout.LayoutParams rgbParams = matchHeight(dp(50));
-        rgbParams.topMargin = dp(12);
-        content.addView(rgbButton, rgbParams);
-        rgbButton.setOnClickListener(v -> toggleRgbLight());
-
         addUtilityTools(content);
 
         screenRoot.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
