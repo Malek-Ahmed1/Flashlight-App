@@ -1,6 +1,23 @@
 package com.kaboasnova.flashlight;
 
 import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.media.MediaRecorder;
+import android.os.Environment;
+import android.provider.Settings;
+import java.io.File;
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -62,10 +79,22 @@ public class MainActivity extends Activity {
     private TextView speedText;
     private FrameLayout screenRoot;
     private View rgbOverlay;
-    private Button rgbButton;
-    private int rgbRed = 255, rgbGreen = 0, rgbBlue = 0;
-    private float previousScreenBrightness = -1f;
-    private boolean rgbLightActive = false;
+    private SensorManager sensorManager;
+    private Sensor rotationSensor;
+    private TextView compassText;
+    private TextView qiblaText;
+    private float azimuthDegrees = 0f;
+    private float qiblaBearing = Float.NaN;
+    private LocationManager locationManager;
+    private Button screenRecordButton;
+    private Button audioRecordButton;
+    private MediaRecorder audioRecorder;
+    private File audioFile;
+    private boolean audioRecording = false;
+    private boolean screenRecording = false;
+    private static final int REQ_SCREEN_CAPTURE = 410;
+    private static final int REQ_AUDIO_PERMISSION = 411;
+    private static final int REQ_LOCATION_PERMISSION = 412;
 
     private boolean sosActive = false;
     private boolean strobeActive = false;
@@ -91,6 +120,9 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         cameraManager = (CameraManager) getSystemService(CAMERA_SERVICE);
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         buildScreen();
         findFlashCamera();
         initializeStartIo();
@@ -204,63 +236,196 @@ public class MainActivity extends Activity {
         content.addView(rgbButton, rgbParams);
         rgbButton.setOnClickListener(v -> toggleRgbLight());
 
-        addRgbSlider(content, "RED", 255, 0);
-        addRgbSlider(content, "GREEN", 0, 1);
-        addRgbSlider(content, "BLUE", 0, 2);
+        addUtilityTools(content);
 
         screenRoot.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        rgbOverlay = new View(this);
-        rgbOverlay.setVisibility(View.GONE);
-        rgbOverlay.setOnClickListener(v -> toggleRgbLight());
-        screenRoot.addView(rgbOverlay, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
     }
 
-    private void addRgbSlider(LinearLayout content, String label, int initial, int channel) {
-        TextView caption = new TextView(this);
-        caption.setText(label);
-        caption.setTextColor(Color.LTGRAY);
-        caption.setTextSize(12);
-        caption.setGravity(Gravity.CENTER);
-        content.addView(caption, matchHeight(dp(25)));
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(255);
-        bar.setProgress(initial);
-        content.addView(bar, matchHeight(dp(38)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) {
-                if (channel == 0) rgbRed = value;
-                else if (channel == 1) rgbGreen = value;
-                else rgbBlue = value;
-                updateRgbColor();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
-        });
+    private void addUtilityTools(LinearLayout content) {
+        TextView heading = new TextView(this);
+        heading.setText("EXTRA TOOLS");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(14);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(18), 0, dp(8));
+        content.addView(heading, matchHeight(dp(42)));
+
+        compassText = new TextView(this);
+        compassText.setText("Compass: sensor unavailable");
+        compassText.setTextColor(Color.WHITE);
+        compassText.setTextSize(16);
+        compassText.setGravity(Gravity.CENTER);
+        content.addView(compassText, matchHeight(dp(54)));
+
+        qiblaText = new TextView(this);
+        qiblaText.setText("Qibla direction: tap below to calculate");
+        qiblaText.setTextColor(Color.LTGRAY);
+        qiblaText.setTextSize(14);
+        qiblaText.setGravity(Gravity.CENTER);
+        content.addView(qiblaText, matchHeight(dp(48)));
+
+        Button qiblaButton = makeButton("CALCULATE QIBLA (SEPARATE)", 14);
+        LinearLayout.LayoutParams qb = matchHeight(dp(48));
+        qb.topMargin = dp(8);
+        content.addView(qiblaButton, qb);
+        qiblaButton.setOnClickListener(v -> requestQiblaLocation());
+
+        screenRecordButton = makeButton("START SCREEN RECORDING", 14);
+        LinearLayout.LayoutParams sr = matchHeight(dp(50));
+        sr.topMargin = dp(14);
+        content.addView(screenRecordButton, sr);
+        screenRecordButton.setOnClickListener(v -> toggleScreenRecording());
+
+        audioRecordButton = makeButton("START VOICE RECORDING", 14);
+        LinearLayout.LayoutParams ar = matchHeight(dp(50));
+        ar.topMargin = dp(8);
+        content.addView(audioRecordButton, ar);
+        audioRecordButton.setOnClickListener(v -> toggleAudioRecording());
+
+        TextView note = new TextView(this);
+        note.setText("Compass and Qibla require device sensors/location. Recordings are saved in this app's Movies and Music folders.");
+        note.setTextColor(Color.GRAY);
+        note.setTextSize(11);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(4), dp(10), dp(4), dp(4));
+        content.addView(note, matchHeight(dp(54)));
     }
 
-    private void toggleRgbLight() {
-        if (!rgbLightActive) {
-            previousScreenBrightness = getWindow().getAttributes().screenBrightness;
-            WindowManager.LayoutParams params = getWindow().getAttributes();
-            params.screenBrightness = 1.0f;
-            getWindow().setAttributes(params);
-            rgbLightActive = true;
-            rgbOverlay.setVisibility(View.VISIBLE);
-            rgbButton.setText("RGB SCREEN LIGHT: ON • TAP SCREEN TO EXIT");
-            updateRgbColor();
-        } else {
-            rgbLightActive = false;
-            rgbOverlay.setVisibility(View.GONE);
-            rgbButton.setText("RGB SCREEN LIGHT: OFF");
-            WindowManager.LayoutParams params = getWindow().getAttributes();
-            params.screenBrightness = previousScreenBrightness;
-            getWindow().setAttributes(params);
+    private void toggleScreenRecording() {
+        if (screenRecording) {
+            Intent stop = new Intent(this, ScreenRecordService.class);
+            stop.setAction(ScreenRecordService.ACTION_STOP);
+            startService(stop);
+            screenRecording = false;
+            screenRecordButton.setText("START SCREEN RECORDING");
+            Toast.makeText(this, "Screen recording stopped and saved.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.media.projection.MediaProjectionManager manager =
+                (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+        startActivityForResult(manager.createScreenCaptureIntent(), REQ_SCREEN_CAPTURE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SCREEN_CAPTURE && resultCode == RESULT_OK && data != null) {
+            Intent start = new Intent(this, ScreenRecordService.class);
+            start.setAction(ScreenRecordService.ACTION_START);
+            start.putExtra(ScreenRecordService.EXTRA_RESULT_CODE, resultCode);
+            start.putExtra(ScreenRecordService.EXTRA_RESULT_DATA, data);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
+            else startService(start);
+            screenRecording = true;
+            screenRecordButton.setText("STOP SCREEN RECORDING");
+            Toast.makeText(this, "Screen recording started.", Toast.LENGTH_SHORT).show();
+        } else if (requestCode == REQ_SCREEN_CAPTURE) {
+            Toast.makeText(this, "Screen recording permission was cancelled.", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void updateRgbColor() {
-        if (rgbOverlay != null) rgbOverlay.setBackgroundColor(Color.rgb(rgbRed, rgbGreen, rgbBlue));
+    private void toggleAudioRecording() {
+        if (audioRecording) {
+            try {
+                audioRecorder.stop();
+            } catch (RuntimeException ignored) { }
+            audioRecorder.release();
+            audioRecorder = null;
+            audioRecording = false;
+            audioRecordButton.setText("START VOICE RECORDING");
+            Toast.makeText(this, "Audio saved: " + audioFile.getAbsolutePath(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO_PERMISSION);
+            return;
+        }
+        try {
+            File dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+            if (dir == null) throw new IOException("Storage unavailable");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("Cannot create audio folder");
+            audioFile = new File(dir, "Voice_" + timestamp() + ".m4a");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioRecorder = new MediaRecorder(this);
+            else audioRecorder = new MediaRecorder();
+            audioRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            audioRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            audioRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            audioRecorder.setAudioEncodingBitRate(64000);
+            audioRecorder.setAudioSamplingRate(22050);
+            audioRecorder.setOutputFile(audioFile.getAbsolutePath());
+            audioRecorder.prepare();
+            audioRecorder.start();
+            audioRecording = true;
+            audioRecordButton.setText("STOP VOICE RECORDING");
+            Toast.makeText(this, "Voice recording started.", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            if (audioRecorder != null) {
+                try { audioRecorder.release(); } catch (Exception ignored) { }
+                audioRecorder = null;
+            }
+            Toast.makeText(this, "Could not start audio recording: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void requestQiblaLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION_PERMISSION);
+            return;
+        }
+        calculateQiblaFromLastLocation();
+    }
+
+    private void calculateQiblaFromLastLocation() {
+        try {
+            Location best = null;
+            for (String provider : locationManager.getProviders(true)) {
+                Location candidate = locationManager.getLastKnownLocation(provider);
+                if (candidate != null && (best == null || candidate.getTime() > best.getTime())) best = candidate;
+            }
+            if (best == null) {
+                qiblaText.setText("No location yet. Turn on Location and try again outdoors.");
+                return;
+            }
+            double lat1 = Math.toRadians(best.getLatitude());
+            double lon1 = Math.toRadians(best.getLongitude());
+            double lat2 = Math.toRadians(21.4225);
+            double lon2 = Math.toRadians(39.8262);
+            double dLon = lon2 - lon1;
+            double y = Math.sin(dLon);
+            double x = Math.cos(lat1) * Math.tan(lat2) - Math.sin(lat1) * Math.cos(dLon);
+            qiblaBearing = (float) ((Math.toDegrees(Math.atan2(y, x)) + 360.0) % 360.0);
+            updateQiblaText();
+        } catch (SecurityException e) {
+            qiblaText.setText("Location permission is required for Qibla.");
+        }
+    }
+
+    private void updateQiblaText() {
+        if (Float.isNaN(qiblaBearing)) return;
+        float relative = (qiblaBearing - azimuthDegrees + 360f) % 360f;
+        qiblaText.setText(String.format(Locale.US,
+                "Qibla: %.0f° from North  |  Turn %.0f° clockwise from current heading",
+                qiblaBearing, relative));
+    }
+
+    private final SensorEventListener compassListener = new SensorEventListener() {
+        private final float[] rotation = new float[9];
+        private final float[] orientation = new float[3];
+        @Override public void onSensorChanged(SensorEvent event) {
+            SensorManager.getRotationMatrixFromVector(rotation, event.values);
+            SensorManager.getOrientation(rotation, orientation);
+            azimuthDegrees = (float) ((Math.toDegrees(orientation[0]) + 360.0) % 360.0);
+            if (compassText != null) compassText.setText(String.format(Locale.US, "Compass: %.0f°", azimuthDegrees));
+            updateQiblaText();
+        }
+        @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+    };
+
+    private String timestamp() {
+        return new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
     }
 
     private Button makeButton(String label, int textSize) {
@@ -407,6 +572,8 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         registerNetworkCallback();
+        if (rotationSensor != null) sensorManager.registerListener(compassListener, rotationSensor, SensorManager.SENSOR_DELAY_UI);
+        else if (compassText != null) compassText.setText("Compass sensor not supported on this device.");
     }
 
     private void findFlashCamera() {
@@ -553,6 +720,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         unregisterNetworkCallback();
+        if (sensorManager != null) sensorManager.unregisterListener(compassListener);
         stopSpecialModes();
         if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
         timerRunnable = null;
@@ -570,6 +738,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (audioRecording && audioRecorder != null) {
+            try { audioRecorder.stop(); } catch (RuntimeException ignored) { }
+            audioRecorder.release();
+            audioRecorder = null;
+            audioRecording = false;
+        }
         interstitialAd = null;
         super.onDestroy();
     }
