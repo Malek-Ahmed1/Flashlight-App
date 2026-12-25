@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private TextView speedText;
     private FrameLayout screenRoot;
+    private FrameLayout pageContainer;
     private View rgbOverlay;
     private SensorManager sensorManager;
     private Sensor rotationSensor;
