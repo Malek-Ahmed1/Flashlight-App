@@ -361,8 +361,9 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
             return;
         }
+        boolean desiredState = !isTorchOn;
         stopSpecialModes();
-        if (setTorch(!isTorchOn)) showInterstitialAfterTorchAction();
+        if (setTorch(desiredState)) showInterstitialAfterTorchAction();
     }
 
     private boolean setTorch(boolean enabled) {
