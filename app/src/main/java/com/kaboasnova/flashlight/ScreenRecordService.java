@@ -30,6 +30,12 @@ public class ScreenRecordService extends Service {
     private MediaRecorder recorder;
     private VirtualDisplay virtualDisplay;
     private File outputFile;
+    private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
+        @Override public void onStop() {
+            stopRecording();
+            stopSelf();
+        }
+    };
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) { stopSelf(); return START_NOT_STICKY; }
@@ -51,6 +57,7 @@ public class ScreenRecordService extends Service {
                 Intent resultData = intent.getParcelableExtra(EXTRA_RESULT_DATA);
                 MediaProjectionManager manager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
                 projection = manager.getMediaProjection(resultCode, resultData);
+                projection.registerCallback(projectionCallback, new android.os.Handler(getMainLooper()));
                 startRecording();
             } catch (Exception e) {
                 stopRecording();
