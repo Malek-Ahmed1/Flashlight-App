@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO_PERMISSION = 411;
     private static final int REQ_LOCATION_PERMISSION = 412;
     private static final int REQ_EXPORT_FILE = 413;
+    private static final int REQ_IMPORT_VIDEO = 414;
     private File pendingExportFile;
     private File selectedRecordingFile;
 
@@ -317,6 +318,12 @@ public class MainActivity extends Activity {
         content.addView(libraryButton, lbp);
         libraryButton.setOnClickListener(v -> showRecordingsLibrary());
 
+        Button importVideoButton = makeButton("IMPORT VIDEO TO EDIT", 14);
+        LinearLayout.LayoutParams ivp = matchHeight(dp(50));
+        ivp.topMargin = dp(8);
+        content.addView(importVideoButton, ivp);
+        importVideoButton.setOnClickListener(v -> importVideo());
+
         TextView note = new TextView(this);
         note.setText("Compass and Qibla require device sensors/location. Recordings are saved in this app's Movies and Music folders.");
         note.setTextColor(Color.GRAY);
@@ -347,6 +354,10 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_EXPORT_FILE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) copyExport(data.getData());
             else pendingExportFile = null;
+            return;
+        }
+        if (requestCode == REQ_IMPORT_VIDEO) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) copyImportedVideo(data.getData());
             return;
         }
         if (requestCode == REQ_SCREEN_CAPTURE && resultCode == RESULT_OK && data != null) {
@@ -413,6 +424,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (selectedRecordingFile != null && selectedRecordingFile.exists()
+                && isVideoFile(selectedRecordingFile)) {
+            showVideoVoiceEffects(selectedRecordingFile);
+            return;
+        }
+        if (selectedRecordingFile != null && selectedRecordingFile.exists()
                 && isAudioFile(selectedRecordingFile)) {
             audioFile = selectedRecordingFile;
         }
@@ -429,6 +445,80 @@ public class MainActivity extends Activity {
                 .setItems(effects, (dialog, which) -> applyVoiceEffect(which, effects[which]))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+
+    private void importVideo() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("video/*");
+        startActivityForResult(pick, REQ_IMPORT_VIDEO);
+    }
+
+    private void copyImportedVideo(Uri uri) {
+        Toast.makeText(this, "Importing video into app...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                if (dir == null) throw new IOException("Video folder unavailable");
+                if (!dir.exists() && !dir.mkdirs()) throw new IOException("Cannot create video folder");
+                File dest = new File(dir, "Imported_" + timestamp() + ".mp4");
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new java.io.FileOutputStream(dest)) {
+                    if (in == null) throw new IOException("Cannot read selected video");
+                    byte[] buf = new byte[16384]; int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+                runOnUiThread(() -> {
+                    selectedRecordingFile = dest;
+                    Toast.makeText(this, "Video imported into the app.", Toast.LENGTH_LONG).show();
+                    showRecordingActions(dest);
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Video import failed", e);
+                runOnUiThread(() -> Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void showVideoVoiceEffects(File video) {
+        if (video == null || !video.exists()) return;
+        final String[] effects = {
+                "Deep Voice", "Helium", "Robot", "Echo", "Chipmunk",
+                "Slow Voice", "Demon", "Hacker", "Male Voice", "Female Voice"
+        };
+        new AlertDialog.Builder(this).setTitle("Change video audio offline")
+                .setMessage("The original video picture is kept. Only its audio track is replaced. The video must contain audio.")
+                .setItems(effects, (d, which) -> applyVideoVoiceEffect(video, which, effects[which]))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void applyVideoVoiceEffect(File video, int effect, String name) {
+        Toast.makeText(this, "Processing video audio offline...", Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            File wav = null;
+            try {
+                File music = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+                File movies = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                if (music == null || movies == null) throw new IOException("App storage unavailable");
+                if (!music.exists()) music.mkdirs();
+                if (!movies.exists()) movies.mkdirs();
+                String stamp = timestamp();
+                wav = new File(music, "temp_audio_" + stamp + ".wav");
+                File output = new File(movies, "Video_" + stamp + "_" + effect + ".mp4");
+                OfflineVoiceChanger.createEffect(video, wav, effect);
+                VideoVoiceChanger.replaceAudio(video, wav, output);
+                runOnUiThread(() -> {
+                    Toast.makeText(this, name + " effect saved as a new video. Original unchanged.", Toast.LENGTH_LONG).show();
+                    showRecordingActions(output);
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Video voice processing failed", e);
+                runOnUiThread(() -> Toast.makeText(this, "Video audio change failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                if (wav != null && wav.exists()) wav.delete();
+            }
+        }).start();
     }
 
     private void applyVoiceEffect(int effect, String name) {
@@ -530,14 +620,17 @@ public class MainActivity extends Activity {
         ArrayList<String> actions = new ArrayList<>();
         actions.add("Export to phone");
         if (isAudioFile(file)) actions.add("Play");
-        if (isAudioFile(file)) actions.add("Change voice (offline)");
+        if (isAudioFile(file) || isVideoFile(file)) actions.add("Change voice (offline)");
         actions.add("Delete");
         String[] items = actions.toArray(new String[0]);
         new AlertDialog.Builder(this).setTitle(file.getName()).setItems(items, (d, which) -> {
             String action = items[which];
             if ("Export to phone".equals(action)) beginExport(file);
             else if ("Play".equals(action)) playAudio(file);
-            else if ("Change voice (offline)".equals(action)) showVoiceEffects();
+            else if ("Change voice (offline)".equals(action)) {
+                if (isVideoFile(file)) showVideoVoiceEffects(file);
+                else showVoiceEffects();
+            }
             else if ("Delete".equals(action)) {
                 new AlertDialog.Builder(this).setMessage("Delete this recording from the app?")
                         .setNegativeButton("Cancel", null)
