@@ -60,7 +60,7 @@ final class VideoVoiceChanger {
                             long pts = submittedFrames * 1000000L / sampleRate;
                             encoder.queueInputBuffer(idx, 0, remaining, pts, 0);
                             submittedFrames += remaining / (channels * 2L);
-                            if (submittedFrames >= totalFrames) inputDone = true;
+                            // Queue EOS on the next available input buffer.
                         } else {
                             encoder.queueInputBuffer(idx, 0, 0, submittedFrames * 1000000L / sampleRate,
                                     MediaCodec.BUFFER_FLAG_END_OF_STREAM);
