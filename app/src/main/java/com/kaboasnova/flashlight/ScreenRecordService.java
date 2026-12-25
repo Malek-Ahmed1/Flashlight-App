@@ -122,7 +122,9 @@ public class ScreenRecordService extends Service {
             recorder.release();
             recorder = null;
         }
-        if (projection != null) { projection.stop(); projection = null; }
+        MediaProjection activeProjection = projection;
+        projection = null;
+        if (activeProjection != null) activeProjection.stop();
         stopForeground(true);
     }
 
