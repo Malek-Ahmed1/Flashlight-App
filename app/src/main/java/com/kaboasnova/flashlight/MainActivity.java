@@ -12,6 +12,8 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.media.MediaRecorder;
+import android.media.MediaPlayer;
+import android.app.AlertDialog;
 import android.os.Environment;
 import android.provider.Settings;
 import java.io.File;
@@ -98,6 +100,8 @@ public class MainActivity extends Activity {
     private Button audioRecordButton;
     private MediaRecorder audioRecorder;
     private File audioFile;
+    private File changedAudioFile;
+    private MediaPlayer audioPlayer;
     private boolean audioRecording = false;
     private boolean screenRecording = false;
     private static final int REQ_SCREEN_CAPTURE = 410;
@@ -287,6 +291,18 @@ public class MainActivity extends Activity {
         content.addView(audioRecordButton, ar);
         audioRecordButton.setOnClickListener(v -> toggleAudioRecording());
 
+        Button changeVoiceButton = makeButton("CHANGE RECORDED VOICE (OFFLINE)", 14);
+        LinearLayout.LayoutParams cvp = matchHeight(dp(50));
+        cvp.topMargin = dp(8);
+        content.addView(changeVoiceButton, cvp);
+        changeVoiceButton.setOnClickListener(v -> showVoiceEffects());
+
+        Button playChangedButton = makeButton("PLAY CHANGED VOICE", 14);
+        LinearLayout.LayoutParams pcp = matchHeight(dp(50));
+        pcp.topMargin = dp(8);
+        content.addView(playChangedButton, pcp);
+        playChangedButton.setOnClickListener(v -> playAudio(changedAudioFile));
+
         TextView note = new TextView(this);
         note.setText("Compass and Qibla require device sensors/location. Recordings are saved in this app's Movies and Music folders.");
         note.setTextColor(Color.GRAY);
@@ -338,7 +354,7 @@ public class MainActivity extends Activity {
             audioRecorder = null;
             audioRecording = false;
             audioRecordButton.setText("START VOICE RECORDING");
-            Toast.makeText(this, "Audio saved: " + audioFile.getAbsolutePath(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Audio saved. Choose CHANGE RECORDED VOICE to apply an effect.", Toast.LENGTH_LONG).show();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -369,6 +385,78 @@ public class MainActivity extends Activity {
                 audioRecorder = null;
             }
             Toast.makeText(this, "Could not start audio recording: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showVoiceEffects() {
+        if (audioRecording) {
+            Toast.makeText(this, "Stop recording before changing the voice.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (audioFile == null || !audioFile.exists()) {
+            Toast.makeText(this, "Record audio first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String[] effects = {
+                "Deep Voice", "Helium", "Robot", "Echo", "Chipmunk",
+                "Slow Voice", "Demon", "Hacker", "Male Voice", "Female Voice"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Choose an offline voice effect")
+                .setItems(effects, (dialog, which) -> applyVoiceEffect(which, effects[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void applyVoiceEffect(int effect, String name) {
+        Toast.makeText(this, "Processing " + name + " offline...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+                if (dir == null) throw new IOException("Music folder unavailable");
+                File output = new File(dir, "Voice_" + timestamp() + "_" + effect + ".wav");
+                OfflineVoiceChanger.createEffect(audioFile, output, effect);
+                runOnUiThread(() -> {
+                    changedAudioFile = output;
+                    Toast.makeText(this, name + " voice saved: " + output.getName(),
+                            Toast.LENGTH_LONG).show();
+                    playAudio(changedAudioFile);
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Offline voice processing failed.", e);
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Voice effect failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void playAudio(File file) {
+        if (file == null || !file.exists()) {
+            Toast.makeText(this, "No processed recording is available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            if (audioPlayer != null) {
+                audioPlayer.release();
+                audioPlayer = null;
+            }
+            audioPlayer = new MediaPlayer();
+            audioPlayer.setDataSource(file.getAbsolutePath());
+            audioPlayer.setOnCompletionListener(mp -> {
+                mp.release();
+                if (audioPlayer == mp) audioPlayer = null;
+            });
+            audioPlayer.setOnErrorListener((mp, what, extra) -> {
+                mp.release();
+                if (audioPlayer == mp) audioPlayer = null;
+                Toast.makeText(this, "Could not play this recording.", Toast.LENGTH_SHORT).show();
+                return true;
+            });
+            audioPlayer.prepare();
+            audioPlayer.start();
+        } catch (Exception e) {
+            Log.e(TAG, "Audio playback failed.", e);
+            Toast.makeText(this, "Could not play audio: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -769,6 +857,10 @@ public class MainActivity extends Activity {
             audioRecording = false;
         }
         interstitialAd = null;
+        if (audioPlayer != null) {
+            try { audioPlayer.release(); } catch (Exception ignored) { }
+            audioPlayer = null;
+        }
         super.onDestroy();
     }
 
