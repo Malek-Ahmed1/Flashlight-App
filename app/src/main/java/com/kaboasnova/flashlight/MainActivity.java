@@ -3,6 +3,10 @@ package com.kaboasnova.flashlight;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -107,6 +111,9 @@ public class MainActivity extends Activity {
     private static final int REQ_SCREEN_CAPTURE = 410;
     private static final int REQ_AUDIO_PERMISSION = 411;
     private static final int REQ_LOCATION_PERMISSION = 412;
+    private static final int REQ_EXPORT_FILE = 413;
+    private File pendingExportFile;
+    private File selectedRecordingFile;
 
     private boolean sosActive = false;
     private boolean strobeActive = false;
@@ -303,6 +310,12 @@ public class MainActivity extends Activity {
         content.addView(playChangedButton, pcp);
         playChangedButton.setOnClickListener(v -> playAudio(changedAudioFile));
 
+        Button libraryButton = makeButton("RECORDINGS LIBRARY", 14);
+        LinearLayout.LayoutParams lbp = matchHeight(dp(50));
+        lbp.topMargin = dp(8);
+        content.addView(libraryButton, lbp);
+        libraryButton.setOnClickListener(v -> showRecordingsLibrary());
+
         TextView note = new TextView(this);
         note.setText("Compass and Qibla require device sensors/location. Recordings are saved in this app's Movies and Music folders.");
         note.setTextColor(Color.GRAY);
@@ -330,6 +343,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_EXPORT_FILE) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) copyExport(data.getData());
+            else pendingExportFile = null;
+            return;
+        }
         if (requestCode == REQ_SCREEN_CAPTURE && resultCode == RESULT_OK && data != null) {
             Intent start = new Intent(this, ScreenRecordService.class);
             start.setAction(ScreenRecordService.ACTION_START);
@@ -393,8 +411,12 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Stop recording before changing the voice.", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (selectedRecordingFile != null && selectedRecordingFile.exists()
+                && isAudioFile(selectedRecordingFile)) {
+            audioFile = selectedRecordingFile;
+        }
         if (audioFile == null || !audioFile.exists()) {
-            Toast.makeText(this, "Record audio first.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Choose an audio recording from the library first.", Toast.LENGTH_SHORT).show();
             return;
         }
         final String[] effects = {
@@ -458,6 +480,150 @@ public class MainActivity extends Activity {
             Log.e(TAG, "Audio playback failed.", e);
             Toast.makeText(this, "Could not play audio: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private boolean isAudioFile(File file) {
+        String n = file.getName().toLowerCase(Locale.US);
+        return n.endsWith(".m4a") || n.endsWith(".wav") || n.endsWith(".mp3")
+                || n.endsWith(".aac") || n.endsWith(".3gp");
+    }
+
+    private boolean isVideoFile(File file) {
+        return file.getName().toLowerCase(Locale.US).endsWith(".mp4");
+    }
+
+    private void showRecordingsLibrary() {
+        ArrayList<File> files = new ArrayList<>();
+        File music = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+        File movies = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+        collectFiles(music, files);
+        collectFiles(movies, files);
+        if (files.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Recordings")
+                    .setMessage("No recordings found yet. Record audio or your screen first.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] names = new String[files.size()];
+        for (int i = 0; i < files.size(); i++) {
+            File f = files.get(i);
+            names[i] = f.getName() + (isVideoFile(f) ? "  •  VIDEO" : "  •  AUDIO");
+        }
+        new AlertDialog.Builder(this).setTitle("Your recordings")
+                .setItems(names, (dialog, which) -> showRecordingActions(files.get(which)))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void collectFiles(File dir, ArrayList<File> out) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return;
+        File[] entries = dir.listFiles();
+        if (entries == null) return;
+        for (File f : entries) {
+            if (f.isFile() && (isAudioFile(f) || isVideoFile(f))) out.add(f);
+        }
+        java.util.Collections.sort(out, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+    }
+
+    private void showRecordingActions(File file) {
+        selectedRecordingFile = file;
+        ArrayList<String> actions = new ArrayList<>();
+        actions.add("Export to phone");
+        if (isAudioFile(file)) actions.add("Play");
+        if (isAudioFile(file)) actions.add("Change voice (offline)");
+        actions.add("Delete");
+        String[] items = actions.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle(file.getName()).setItems(items, (d, which) -> {
+            String action = items[which];
+            if ("Export to phone".equals(action)) beginExport(file);
+            else if ("Play".equals(action)) playAudio(file);
+            else if ("Change voice (offline)".equals(action)) showVoiceEffects();
+            else if ("Delete".equals(action)) {
+                new AlertDialog.Builder(this).setMessage("Delete this recording from the app?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (x, y) -> {
+                            if (file.delete()) Toast.makeText(this, "Recording deleted.", Toast.LENGTH_SHORT).show();
+                            else Toast.makeText(this, "Could not delete recording.", Toast.LENGTH_SHORT).show();
+                        }).show();
+            }
+        }).setNegativeButton("Back", null).show();
+    }
+
+    private void beginExport(File file) {
+        if (file == null || !file.exists()) {
+            Toast.makeText(this, "Recording is no longer available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pendingExportFile = file;
+        showExportAdThenChooseLocation();
+    }
+
+    private void showExportAdThenChooseLocation() {
+        if (!sdkInitialized || interstitialAd == null) {
+            launchExportPicker();
+            if (sdkInitialized && !interstitialLoading) loadInterstitialAd();
+            return;
+        }
+        final StartAppAd ad = interstitialAd;
+        interstitialAd = null;
+        final java.util.concurrent.atomic.AtomicBoolean continued =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        Runnable continueExport = () -> {
+            if (continued.compareAndSet(false, true)) runOnUiThread(() -> {
+                launchExportPicker();
+                loadInterstitialAd();
+            });
+        };
+        try {
+            ad.showAd(new AdDisplayListener() {
+                @Override public void adHidden(Ad ignored) { continueExport.run(); }
+                @Override public void adDisplayed(Ad ignored) { }
+                @Override public void adClicked(Ad ignored) { }
+                @Override public void adNotDisplayed(Ad ignored) { continueExport.run(); }
+            });
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Export ad could not be displayed; continuing export.", e);
+            continueExport.run();
+        }
+    }
+
+    private void launchExportPicker() {
+        if (pendingExportFile == null || !pendingExportFile.exists()) {
+            Toast.makeText(this, "Recording is no longer available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String mime = isVideoFile(pendingExportFile) ? "video/mp4"
+                : (pendingExportFile.getName().toLowerCase(Locale.US).endsWith(".wav")
+                ? "audio/wav" : "audio/mp4");
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.setType(mime);
+        create.putExtra(Intent.EXTRA_TITLE, pendingExportFile.getName());
+        startActivityForResult(create, REQ_EXPORT_FILE);
+    }
+
+    private void copyExport(Uri destination) {
+        File source = pendingExportFile;
+        pendingExportFile = null;
+        if (source == null || !source.exists()) {
+            Toast.makeText(this, "Source recording is missing.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new Thread(() -> {
+            try (InputStream in = new FileInputStream(source);
+                 OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
+                if (out == null) throw new IOException("Could not open destination");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+                runOnUiThread(() -> Toast.makeText(this, "Export completed: " + source.getName(),
+                        Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                Log.e(TAG, "Recording export failed.", e);
+                runOnUiThread(() -> Toast.makeText(this, "Export failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private void requestQiblaLocation() {
