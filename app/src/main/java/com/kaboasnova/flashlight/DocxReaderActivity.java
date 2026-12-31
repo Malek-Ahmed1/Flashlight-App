@@ -107,36 +107,87 @@ public class DocxReaderActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=SAVE_DOCX || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
-        try(OutputStream raw=getContentResolver().openOutputStream(data.getData());
-            ZipOutputStream zip=new ZipOutputStream(raw)) {
-            if(raw==null) throw new Exception("Cannot create output file");
-            addEntry(zip,"[Content_Types].xml",
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"+
-                    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"+
-                    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"+
-                    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"+
-                    "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"+
-                    "</Types>");
-            addEntry(zip,"_rels/.rels",
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"+
-                    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"+
-                    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"+
-                    "</Relationships>");
-            StringBuilder xml=new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
-            xml.append("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>");
-            String[] paragraphs=content.getText().toString().split("\\n",-1);
-            for(String paragraph:paragraphs) {
-                xml.append("<w:p><w:r><w:t xml:space=\"preserve\">").append(escapeXml(paragraph))
+        final Uri target=data.getData();
+        final String editedText=content.getText().toString();
+        new Thread(() -> {
+            try(OutputStream raw=getContentResolver().openOutputStream(target)) {
+                if(raw==null) throw new Exception("Cannot create output file");
+                try(ZipOutputStream zip=new ZipOutputStream(raw);
+                    ZipInputStream input=new ZipInputStream(new FileInputStream(sourceDocxFile))) {
+                    ZipEntry entry;
+                    byte[] buffer=new byte[8192];
+                    boolean replaced=false;
+                    while((entry=input.getNextEntry())!=null) {
+                        String name=entry.getName();
+                        ZipEntry copy=new ZipEntry(name);
+                        if(entry.getTime()>=0) copy.setTime(entry.getTime());
+                        zip.putNextEntry(copy);
+                        if("word/document.xml".equals(name)) {
+                            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                            int n;
+                            while((n=input.read(buffer))!=-1) bytes.write(buffer,0,n);
+                            String xml=new String(bytes.toByteArray(),"UTF-8");
+                            zip.write(replaceDocumentText(xml,editedText).getBytes("UTF-8"));
+                            replaced=true;
+                        } else {
+                            int n;
+                            while((n=input.read(buffer))!=-1) zip.write(buffer,0,n);
+                        }
+                        zip.closeEntry();
+                        input.closeEntry();
+                    }
+                    if(!replaced) throw new Exception("Missing document.xml");
+                    zip.finish();
+                }
+                runOnUiThread(() -> Toast.makeText(this,LanguageManager.t(this,"Edited DOCX saved with original assets."),Toast.LENGTH_LONG).show());
+            } catch(Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,"Could not save DOCX: "+e.getMessage(),Toast.LENGTH_LONG).show());
+            }
+        },"docx-preserving-save").start();
+    }
+
+    private String replaceDocumentText(String xml,String editedText) {
+        String[] lines=editedText.split("\\n",-1);
+        Pattern paragraphPattern=Pattern.compile("(?s)<w:p(?:\\s[^>]*)?>.*?</w:p>");
+        Pattern textPattern=Pattern.compile("(?s)(<w:t(?:\\s[^>]*)?>)(.*?)(</w:t>)");
+        Matcher paragraphs=paragraphPattern.matcher(xml);
+        StringBuffer output=new StringBuffer();
+        int index=0;
+        while(paragraphs.find()) {
+            String paragraph=paragraphs.group();
+            String line=index<lines.length?lines[index]:"";
+            Matcher texts=textPattern.matcher(paragraph);
+            StringBuffer changed=new StringBuffer();
+            boolean foundText=false;
+            while(texts.find()) {
+                String value=foundText?"":escapeXml(line);
+                texts.appendReplacement(changed,Matcher.quoteReplacement(texts.group(1)+value+texts.group(3)));
+                foundText=true;
+            }
+            texts.appendTail(changed);
+            String updated=changed.toString();
+            if(!foundText && !line.isEmpty()) {
+                updated=updated.replace("</w:p>","<w:r><w:t xml:space=\"preserve\">"+escapeXml(line)+"</w:t></w:r></w:p>");
+            }
+            paragraphs.appendReplacement(output,Matcher.quoteReplacement(updated));
+            index++;
+        }
+        paragraphs.appendTail(output);
+        String result=output.toString();
+        if(lines.length>index) {
+            StringBuilder extra=new StringBuilder();
+            for(int i=index;i<lines.length;i++) {
+                extra.append("<w:p><w:r><w:t xml:space=\"preserve\">").append(escapeXml(lines[i]))
                         .append("</w:t></w:r></w:p>");
             }
-            xml.append("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr>");
-            xml.append("</w:body></w:document>");
-            addEntry(zip,"word/document.xml",xml.toString());
-            zip.finish();
-            Toast.makeText(this,LanguageManager.t(this, "Edited DOCX copy saved."),Toast.LENGTH_LONG).show();
-        } catch(Exception e) {
-            Toast.makeText(this,"Could not save DOCX: "+e.getMessage(),Toast.LENGTH_LONG).show();
+            result=result.replace("</w:body>",extra+"</w:body>");
         }
+        return result;
+    }
+
+    @Override protected void onDestroy() {
+        if(sourceDocxFile!=null && sourceDocxFile.exists()) sourceDocxFile.delete();
+        super.onDestroy();
     }
 
     private void addEntry(ZipOutputStream zip,String name,String value) throws Exception {
