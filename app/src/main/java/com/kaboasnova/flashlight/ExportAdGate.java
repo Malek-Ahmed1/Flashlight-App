@@ -80,18 +80,24 @@ public final class ExportAdGate {
             StartAppAd ad = new StartAppAd(activity);
             ad.loadAd(new AdEventListener() {
                 @Override public void onReceiveAd(Ad received) {
-                    if (continued.get() || activity.isFinishing()) { proceed.run(); return; }
-                    try {
-                        ad.showAd(new AdDisplayListener() {
-                            @Override public void adHidden(Ad hidden) { proceed.run(); }
-                            @Override public void adDisplayed(Ad displayed) { lastDisplayedAt = System.currentTimeMillis(); }
-                            @Override public void adClicked(Ad clicked) { }
-                            @Override public void adNotDisplayed(Ad notDisplayed) { proceed.run(); }
-                        });
-                    } catch (RuntimeException error) {
-                        Log.e(TAG, "Export interstitial could not be shown; continuing save.", error);
-                        proceed.run();
-                    }
+                    activity.runOnUiThread(() -> {
+                        if (continued.get() || activity.isFinishing()
+                                || (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) {
+                            proceed.run();
+                            return;
+                        }
+                        try {
+                            ad.showAd(new AdDisplayListener() {
+                                @Override public void adHidden(Ad hidden) { proceed.run(); }
+                                @Override public void adDisplayed(Ad displayed) { lastDisplayedAt = System.currentTimeMillis(); }
+                                @Override public void adClicked(Ad clicked) { }
+                                @Override public void adNotDisplayed(Ad notDisplayed) { proceed.run(); }
+                            });
+                        } catch (RuntimeException error) {
+                            Log.e(TAG, "Export interstitial could not be shown; continuing save.", error);
+                            proceed.run();
+                        }
+                    });
                 }
 
                 @Override public void onFailedToReceiveAd(Ad failed) {
