@@ -676,7 +676,7 @@ public class VideoStudioActivity extends Activity {
             final int position = i;
             TextLayer layer = textLayers.get(i);
             String previewText = layer.text.length() > 14 ? layer.text.substring(0, 14) + "…" : layer.text;
-            TextView block = label(previewText + "\\n" + shortTime(layer.startMs)
+            TextView block = label(previewText + "\n" + shortTime(layer.startMs)
                     + "–" + shortTime(layer.endMs), 11, WHITE, true);
             block.setMaxLines(2);
             block.setGravity(Gravity.CENTER);
@@ -1139,7 +1139,8 @@ public class VideoStudioActivity extends Activity {
                 if (clipLengthMs > 0) {
                     long clipTimelineEndMs = clipTimelineStartMs + clipLengthMs;
                     ArrayList<TextureOverlay> frameOverlays = new ArrayList<>();
-                    for (PreparedOverlay prepared : preparedOverlays) {
+                    for (int overlayIndex = preparedOverlays.size() - 1; overlayIndex >= 0; overlayIndex--) {
+                        PreparedOverlay prepared = preparedOverlays.get(overlayIndex);
                         ImageLayer layer = prepared.layer;
                         long visibleStartMs = Math.max(layer.startMs, clipTimelineStartMs);
                         long visibleEndMs = Math.min(layer.endMs, clipTimelineEndMs);
@@ -1157,7 +1158,8 @@ public class VideoStudioActivity extends Activity {
                                 imageSettings));
                     }
 
-                    for (TextLayer layer : textLayers) {
+                    for (int textIndex = textLayers.size() - 1; textIndex >= 0; textIndex--) {
+                        TextLayer layer = textLayers.get(textIndex);
                         long visibleStartMs = Math.max(layer.startMs, clipTimelineStartMs);
                         long visibleEndMs = Math.min(layer.endMs, clipTimelineEndMs);
                         if (visibleEndMs <= visibleStartMs) continue;
