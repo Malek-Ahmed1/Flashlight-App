@@ -85,6 +85,7 @@ public class ToolsActivity extends Activity {
     private EditText videoStart;
     private EditText videoEnd;
     private TextView videoStatus;
+    private File pendingStudioExport;
     private VideoView videoPreview;
 
     @Override
@@ -256,7 +257,9 @@ public class ToolsActivity extends Activity {
                 "Weather", "Live city forecast", () -> showWeather());
         addToolRow("Audio Recorder", "Record & replay privately", () -> {
             startActivity(new Intent(this, AudioRecorderActivity.class));
-        }, "Screen & Voice", "Screen and voice capture", () -> openMainPage(1));
+        }, "Studio Library", "Browse saved projects", () -> showStudioLibrary());
+        addToolRow("Screen & Voice", "Screen and voice capture", () -> openMainPage(1),
+                "Compass & Qibla", "Direction to the Kaaba", () -> openMainPage(3));
         addToolRow("Compass & Qibla", "Direction to the Kaaba", () -> openMainPage(3),
                 "Voice Effects", "Change recorded voice", () -> openMainPage(2));
 
@@ -265,6 +268,76 @@ public class ToolsActivity extends Activity {
         TextView foot = text("Your notes and events stay on this device. Weather requires internet.", 12, MUTED, false);
         foot.setPadding(0, dp(8), 0, 0);
         body.addView(foot, lp(-1, 46));
+    }
+
+    private void showStudioLibrary() {
+        currentTool = "studio-library";
+        startPage("Studio Library");
+        addLabel("Saved edits stay inside Kaboas Nova until you export them.");
+        java.util.ArrayList<File> files = new java.util.ArrayList<>();
+        collectStudioFiles(new File(getFilesDir(), "studio-projects"), files);
+        collectStudioFiles(new File(getFilesDir(), "audio-recordings"), files);
+        java.util.Collections.sort(files, (a,b) -> Long.compare(b.lastModified(), a.lastModified()));
+        if (files.isEmpty()) {
+            addLabel("No saved projects yet. Edit a photo, export a video or record audio first.");
+            return;
+        }
+        for (File file : files) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(12),dp(10),dp(12),dp(10));
+            row.setBackground(shape(PANEL,16));
+            TextView name = text(file.getName(),15,WHITE,true);
+            row.addView(name,lp(-1,30));
+            String meta = android.text.format.Formatter.formatFileSize(this,file.length())
+                    + "  •  " + new SimpleDateFormat("dd MMM yyyy, HH:mm",Locale.getDefault()).format(new Date(file.lastModified()));
+            row.addView(text(meta,11,MUTED,false),lp(-1,24));
+            Button export = button("Export to phone",true);
+            row.addView(export,lp(-1,46));
+            export.setOnClickListener(v -> exportStudioFile(file));
+            body.addView(row,lp(-1,-2));
+            gap(8);
+        }
+    }
+
+    private void collectStudioFiles(File directory, java.util.ArrayList<File> output) {
+        if (directory == null || !directory.exists()) return;
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) collectStudioFiles(child,output);
+            else if (child.isFile() && child.length()>0) output.add(child);
+        }
+    }
+
+    private void exportStudioFile(File file) {
+        if (file == null || !file.exists()) { toast("Project file is no longer available."); return; }
+        pendingStudioExport = file;
+        String lower=file.getName().toLowerCase(Locale.ROOT);
+        String mime=lower.endsWith(".mp4")?"video/mp4":lower.endsWith(".m4a")?"audio/mp4":
+                lower.endsWith(".jpg")||lower.endsWith(".jpeg")?"image/jpeg":"application/octet-stream";
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mime);
+        intent.putExtra(Intent.EXTRA_TITLE,file.getName());
+        startActivityForResult(intent,1701);
+    }
+
+    private void copyStudioExport(Uri destination) {
+        File source=pendingStudioExport;
+        pendingStudioExport=null;
+        if(source==null || !source.exists()) { toast("Project file is unavailable."); return; }
+        new Thread(() -> {
+            try (InputStream in=new FileInputStream(source);
+                 OutputStream out=getContentResolver().openOutputStream(destination)) {
+                if(out==null) throw new Exception("Cannot open destination");
+                byte[] buffer=new byte[16384]; int count;
+                while((count=in.read(buffer))!=-1) out.write(buffer,0,count);
+                runOnUiThread(() -> toast("Project exported to the selected folder."));
+            } catch(Exception e) {
+                runOnUiThread(() -> toast("Project export failed."));
+            }
+        }).start();
     }
 
     private void openMainPage(int page) {
@@ -1082,6 +1155,11 @@ public class ToolsActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1701) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) copyStudioExport(data.getData());
+            else pendingStudioExport = null;
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
 
