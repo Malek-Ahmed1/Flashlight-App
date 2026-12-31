@@ -29,6 +29,8 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 public class PdfReaderActivity extends Activity {
     private static final int CREATE_ANNOTATED_PDF = 7412;
@@ -42,6 +44,7 @@ public class PdfReaderActivity extends Activity {
     private float zoom = 1.0f;
     private AnnotationView annotationView;
     private String drawMode = "pen";
+    private final Map<Integer, ArrayList<AnnotationView.Stroke>> pageAnnotations = new HashMap<>();
 
     @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
 
@@ -114,7 +117,7 @@ public class PdfReaderActivity extends Activity {
     private void renderPage(int index) {
         if(renderer==null || index<0 || index>=renderer.getPageCount()) return;
         try {
-            if(openedPage!=null){openedPage.close();openedPage=null;}
+            if(openedPage!=null){ annotationView.savePage(pageIndex); openedPage.close(); openedPage=null; }
             openedPage=renderer.openPage(index);
             int maxWidth=Math.min(getResources().getDisplayMetrics().widthPixels-24,1200);
             float scale=((float)maxWidth/(float)openedPage.getWidth())*zoom;
@@ -127,6 +130,7 @@ public class PdfReaderActivity extends Activity {
             openedPage.render(currentBitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             pageImage.setImageBitmap(currentBitmap);
             pageIndex=index;
+            annotationView.loadPage(index);
             pageLabel.setText((index+1)+" / "+renderer.getPageCount());
             annotationView.requestLayout();
             annotationView.invalidate();
@@ -184,7 +188,8 @@ public class PdfReaderActivity extends Activity {
                     PdfDocument.PageInfo info=new PdfDocument.PageInfo.Builder(width,height,i+1).create();
                     PdfDocument.Page page=document.startPage(info);
                     page.getCanvas().drawBitmap(bitmap,0,0,null);
-                    if(i==pageIndex) annotationView.drawScaled(page.getCanvas(),width,height);
+                    ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
+                    if(pageStrokes!=null) annotationView.drawScaled(page.getCanvas(),width,height,pageStrokes);
                     document.finishPage(page);
                 } finally {
                     if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
@@ -197,15 +202,17 @@ public class PdfReaderActivity extends Activity {
     }
 
     private class AnnotationView extends View {
-        private static class Stroke { Path path; Paint paint; Stroke(Path p,Paint c){path=p;paint=c;} }
+        private class Stroke { Path path; Paint paint; Stroke(Path p,Paint c){path=p;paint=c;} }
         private final List<Stroke> strokes=new ArrayList<>();
+        void savePage(int index){ pageAnnotations.put(index,new ArrayList<>(strokes)); }
+        void loadPage(int index){ strokes.clear(); ArrayList<Stroke> saved=pageAnnotations.get(index); if(saved!=null)strokes.addAll(saved); activePath=null; invalidate(); }
         private Path activePath;
         private Paint activePaint;
         private String mode="pen";
         private final Paint previewPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         AnnotationView(){ super(PdfReaderActivity.this); setLayerType(View.LAYER_TYPE_SOFTWARE,null); }
         void setMode(String value){mode=value;}
-        void clear(){strokes.clear();activePath=null;invalidate();}
+        void clear(){strokes.clear();pageAnnotations.remove(pageIndex);activePath=null;invalidate();}
         private Paint makePaint(){
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
@@ -225,11 +232,11 @@ public class PdfReaderActivity extends Activity {
             if(event.getAction()==MotionEvent.ACTION_UP){if(activePath!=null){activePath.lineTo(x,y);strokes.add(new Stroke(activePath,activePaint));activePath=null;activePaint=null;invalidate();}return true;}
             return true;
         }
-        void drawScaled(Canvas target,int targetWidth,int targetHeight){
+        void drawScaled(Canvas target,int targetWidth,int targetHeight,List<Stroke> pageStrokes){
             if(getWidth()<=0||getHeight()<=0)return;
             Matrix matrix=new Matrix();
             matrix.setScale(targetWidth/(float)getWidth(),targetHeight/(float)getHeight());
-            for(Stroke s:strokes){Path scaled=new Path();s.path.transform(matrix,scaled);Paint p=new Paint(s.paint);p.setStrokeWidth(s.paint.getStrokeWidth()*targetWidth/(float)getWidth());target.drawPath(scaled,p);}
+            for(Stroke s:pageStrokes){Path scaled=new Path();s.path.transform(matrix,scaled);Paint p=new Paint(s.paint);p.setStrokeWidth(s.paint.getStrokeWidth()*targetWidth/(float)getWidth());target.drawPath(scaled,p);}
         }
     }
 
