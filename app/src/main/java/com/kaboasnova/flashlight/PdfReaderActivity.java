@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
@@ -40,6 +41,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationText;
+import com.tom_roush.pdfbox.text.PDFTextStripper;
 
 public class PdfReaderActivity extends Activity {
     private static final int CREATE_ANNOTATED_PDF = 7412;
@@ -81,6 +83,9 @@ public class PdfReaderActivity extends Activity {
         zoomBar.addView(jump,new LinearLayout.LayoutParams(0,46,2));
         zoomBar.addView(zoomIn,new LinearLayout.LayoutParams(0,46,1));
         root.addView(zoomBar);
+        Button findText=button("Find text in PDF");
+        root.addView(findText,new LinearLayout.LayoutParams(-1,42));
+        findText.setOnClickListener(v->searchPdfText());
         LinearLayout editBar=new LinearLayout(this); editBar.setGravity(Gravity.CENTER);
         Button pen=button("Pen"), highlight=button("Highlight"), clear=button("Clear"), export=button("Export PDF");
         editBar.addView(pen,new LinearLayout.LayoutParams(0,46,1));
@@ -170,6 +175,43 @@ public class PdfReaderActivity extends Activity {
                     try { int page=Integer.parseInt(input.getText().toString().trim())-1; renderPage(page); }
                     catch(Exception e) { toast("Enter a valid page number."); }
                 }).show();
+    }
+
+    private void searchPdfText() {
+        EditText input=new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Search words or phrase");
+        new AlertDialog.Builder(this).setTitle("Find in PDF").setView(input)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Search",(dialog,which)->{
+                    String query=input.getText().toString().trim();
+                    if(query.isEmpty()){toast("Enter a word to search.");return;}
+                    statusSearch(query);
+                }).show();
+    }
+
+    private void statusSearch(String query) {
+        toast("Searching document...");
+        new Thread(()->{
+            ArrayList<Integer> matches=new ArrayList<>();
+            try(PDDocument document=PDDocument.load(sourcePdfFile)){
+                PDFTextStripper stripper=new PDFTextStripper();
+                for(int i=1;i<=document.getNumberOfPages();i++){
+                    stripper.setStartPage(i);stripper.setEndPage(i);
+                    String text=stripper.getText(document);
+                    if(text!=null&&text.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))matches.add(i);
+                }
+                runOnUiThread(()->{
+                    if(matches.isEmpty()){toast("No matching text found.");return;}
+                    renderPage(matches.get(0)-1);
+                    StringBuilder pages=new StringBuilder();
+                    for(int i=0;i<matches.size();i++){if(i>0)pages.append(", ");pages.append(matches.get(i));}
+                    new AlertDialog.Builder(this).setTitle("Search results")
+                            .setMessage("Found on page(s): "+pages)
+                            .setPositiveButton("Open first result",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->toast("Could not search this PDF."));}
+        },"pdf-text-search").start();
     }
 
     private void chooseExportLocation() {
