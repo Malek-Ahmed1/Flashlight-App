@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         initializeStartIo();
 
         if (cameraId == null) {
-            statusText.setText("This device has no available flashlight.");
+            statusText.setText(LanguageManager.t(this, "This device has no available flashlight."));
             setControlsEnabled(false);
         }
     }
@@ -198,12 +198,12 @@ public class MainActivity extends Activity {
         c.setPadding(dp(22),dp(18),dp(22),dp(24));
         sc.addView(c,new ScrollView.LayoutParams(-1,-2));
         TextView brand=new TextView(this);
-        brand.setText("KABOAS NOVA");
+        brand.setText(LanguageManager.t(this, "KABOAS NOVA"));
         brand.setTextColor(Color.WHITE); brand.setTextSize(21);
         brand.setGravity(Gravity.CENTER);
         c.addView(brand,matchHeight(dp(44)));
         TextView h=new TextView(this);
-        h.setText(title); h.setTextColor(Color.rgb(115,177,255));
+        h.setText(LanguageManager.t(this, title)); h.setTextColor(Color.rgb(115,177,255));
         h.setTextSize(15); h.setGravity(Gravity.CENTER);
         c.addView(h,matchHeight(dp(42)));
         pageContainer.removeAllViews();
@@ -242,10 +242,10 @@ public class MainActivity extends Activity {
             });
             timerButton=makeButton(timerMinutes==0?"AUTO OFF TIMER: OFF":"AUTO OFF: "+timerMinutes+" MIN",14);
             gap(c,12); c.addView(timerButton,matchHeight(dp(50))); timerButton.setOnClickListener(v->cycleAutoOffTimer());
-            if(cameraId==null){statusText.setText("No flashlight available on this device.");setControlsEnabled(false);}
+            if(cameraId==null){statusText.setText(LanguageManager.t(this, "No flashlight available on this device."));setControlsEnabled(false);}
         }else if(p==1){
             LinearLayout c=page("RECORD & IMPORT");
-            TextView hint=new TextView(this); hint.setText("Record audio or screen, or import a video from your phone.");
+            TextView hint=new TextView(this); hint.setText(LanguageManager.t(this, "Record audio or screen, or import a video from your phone."));
             hint.setTextColor(Color.LTGRAY); hint.setGravity(Gravity.CENTER); c.addView(hint,matchHeight(dp(64)));
             screenRecordButton=makeButton(screenRecording?"STOP SCREEN RECORDING":"START SCREEN RECORDING",14);
             gap(c,10); c.addView(screenRecordButton,matchHeight(dp(54))); screenRecordButton.setOnClickListener(v->toggleScreenRecording());
@@ -253,11 +253,11 @@ public class MainActivity extends Activity {
             gap(c,10); c.addView(audioRecordButton,matchHeight(dp(54))); audioRecordButton.setOnClickListener(v->toggleAudioRecording());
             Button imp=makeButton("IMPORT VIDEO FROM PHONE",14); gap(c,10);
             c.addView(imp,matchHeight(dp(54))); imp.setOnClickListener(v->importVideo());
-            TextView note=new TextView(this); note.setText("Screen capture on this Android version may not include audio.");
+            TextView note=new TextView(this); note.setText(LanguageManager.t(this, "Screen capture on this Android version may not include audio."));
             note.setTextColor(Color.GRAY); note.setGravity(Gravity.CENTER); c.addView(note,matchHeight(dp(58)));
         }else if(p==2){
             LinearLayout c=page("MY LIBRARY");
-            TextView hint=new TextView(this); hint.setText("Saved recordings and edited files");
+            TextView hint=new TextView(this); hint.setText(LanguageManager.t(this, "Saved recordings and edited files"));
             hint.setTextColor(Color.LTGRAY); hint.setGravity(Gravity.CENTER); c.addView(hint,matchHeight(dp(54)));
             Button lib=makeButton("OPEN RECORDINGS LIBRARY",14); gap(c,12);
             c.addView(lib,matchHeight(dp(54))); lib.setOnClickListener(v->showRecordingsLibrary());
@@ -267,10 +267,10 @@ public class MainActivity extends Activity {
             c.addView(play,matchHeight(dp(54))); play.setOnClickListener(v->playAudio(changedAudioFile));
         }else{
             LinearLayout c=page("COMPASS & QIBLA");
-            compassText=new TextView(this); compassText.setText("Compass: sensor unavailable");
+            compassText=new TextView(this); compassText.setText(LanguageManager.t(this, "Compass: sensor unavailable"));
             compassText.setTextColor(Color.WHITE); compassText.setTextSize(18); compassText.setGravity(Gravity.CENTER);
             c.addView(compassText,matchHeight(dp(62)));
-            qiblaText=new TextView(this); qiblaText.setText("Qibla direction: tap below to calculate");
+            qiblaText=new TextView(this); qiblaText.setText(LanguageManager.t(this, "Qibla direction: tap below to calculate"));
             qiblaText.setTextColor(Color.LTGRAY); qiblaText.setGravity(Gravity.CENTER);
             c.addView(qiblaText,matchHeight(dp(58)));
             Button q=makeButton("CALCULATE QIBLA",14); gap(c,10);
@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
             stop.setAction(ScreenRecordService.ACTION_STOP);
             startService(stop);
             screenRecording = false;
-            screenRecordButton.setText("START SCREEN RECORDING");
+            screenRecordButton.setText(LanguageManager.t(this, "START SCREEN RECORDING"));
             Toast.makeText(this, "Screen recording stopped and saved.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
             else startService(start);
             screenRecording = true;
-            screenRecordButton.setText("STOP SCREEN RECORDING");
+            screenRecordButton.setText(LanguageManager.t(this, "STOP SCREEN RECORDING"));
             Toast.makeText(this, "Screen recording started.", Toast.LENGTH_SHORT).show();
         } else if (requestCode == REQ_SCREEN_CAPTURE) {
             Toast.makeText(this, "Screen recording permission was cancelled.", Toast.LENGTH_SHORT).show();
@@ -328,7 +328,7 @@ public class MainActivity extends Activity {
             audioRecorder.release();
             audioRecorder = null;
             audioRecording = false;
-            audioRecordButton.setText("START VOICE RECORDING");
+            audioRecordButton.setText(LanguageManager.t(this, "START VOICE RECORDING"));
             Toast.makeText(this, "Audio saved. Choose CHANGE RECORDED VOICE to apply an effect.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -352,7 +352,7 @@ public class MainActivity extends Activity {
             audioRecorder.prepare();
             audioRecorder.start();
             audioRecording = true;
-            audioRecordButton.setText("STOP VOICE RECORDING");
+            audioRecordButton.setText(LanguageManager.t(this, "STOP VOICE RECORDING"));
             Toast.makeText(this, "Voice recording started.", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             if (audioRecorder != null) {
@@ -683,7 +683,7 @@ public class MainActivity extends Activity {
                 if (candidate != null && (best == null || candidate.getTime() > best.getTime())) best = candidate;
             }
             if (best == null) {
-                qiblaText.setText("No location yet. Turn on Location and try again outdoors.");
+                qiblaText.setText(LanguageManager.t(this, "No location yet. Turn on Location and try again outdoors."));
                 return;
             }
             double lat1 = Math.toRadians(best.getLatitude());
@@ -699,7 +699,7 @@ public class MainActivity extends Activity {
             magneticDeclination = field.getDeclination();
             updateQiblaText();
         } catch (SecurityException e) {
-            qiblaText.setText("Location permission is required for Qibla.");
+            qiblaText.setText(LanguageManager.t(this, "Location permission is required for Qibla."));
         }
     }
 
@@ -741,7 +741,7 @@ public class MainActivity extends Activity {
 
     private Button makeButton(String label, int textSize) {
         Button button = new Button(this);
-        button.setText(label);
+        button.setText(LanguageManager.t(this, label));
         button.setTextSize(textSize);
         button.setAllCaps(false);
         button.setTextColor(Color.rgb(242, 247, 255));
@@ -896,7 +896,7 @@ public class MainActivity extends Activity {
             sensorManager.registerListener(compassListener, accelerometerSensor, SensorManager.SENSOR_DELAY_UI);
             sensorManager.registerListener(compassListener, magneticSensor, SensorManager.SENSOR_DELAY_UI);
         } else if (compassText != null) {
-            compassText.setText("Compass sensor not supported on this device.");
+            compassText.setText(LanguageManager.t(this, "Compass sensor not supported on this device."));
         }
     }
 
@@ -913,7 +913,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (CameraAccessException e) {
-            statusText.setText("Unable to access the camera flash.");
+            statusText.setText(LanguageManager.t(this, "Unable to access the camera flash."));
         }
     }
 
@@ -962,8 +962,8 @@ public class MainActivity extends Activity {
         stopSpecialModes();
         sosActive = true;
         sosStep = 0;
-        sosButton.setText("STOP SOS MODE");
-        strobeButton.setText("STROBE MODE: OFF");
+        sosButton.setText(LanguageManager.t(this, "STOP SOS MODE"));
+        strobeButton.setText(LanguageManager.t(this, "STROBE MODE: OFF"));
         runSosStep();
     }
 
@@ -984,8 +984,8 @@ public class MainActivity extends Activity {
         }
         stopSpecialModes();
         strobeActive = true;
-        strobeButton.setText("STOP STROBE MODE");
-        sosButton.setText("SOS EMERGENCY MODE: OFF");
+        strobeButton.setText(LanguageManager.t(this, "STOP STROBE MODE"));
+        sosButton.setText(LanguageManager.t(this, "SOS EMERGENCY MODE: OFF"));
         runStrobeStep();
     }
 
@@ -1001,8 +1001,8 @@ public class MainActivity extends Activity {
         strobeActive = false;
         if (modeRunnable != null) handler.removeCallbacks(modeRunnable);
         modeRunnable = null;
-        sosButton.setText("SOS EMERGENCY MODE: OFF");
-        strobeButton.setText("STROBE MODE: OFF");
+        sosButton.setText(LanguageManager.t(this, "SOS EMERGENCY MODE: OFF"));
+        strobeButton.setText(LanguageManager.t(this, "STROBE MODE: OFF"));
         if (isTorchOn) setTorch(false);
     }
 
@@ -1015,7 +1015,7 @@ public class MainActivity extends Activity {
         if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
         timerRunnable = null;
         if (timerMinutes == 0) {
-            timerButton.setText("AUTO OFF TIMER: OFF");
+            timerButton.setText(LanguageManager.t(this, "AUTO OFF TIMER: OFF"));
             return;
         }
 
@@ -1026,7 +1026,7 @@ public class MainActivity extends Activity {
             if (isTorchOn) setTorch(false);
             timerMinutes = 0;
             timerRunnable = null;
-            timerButton.setText("AUTO OFF TIMER: OFF");
+            timerButton.setText(LanguageManager.t(this, "AUTO OFF TIMER: OFF"));
             Toast.makeText(this, "Flashlight timer finished.", Toast.LENGTH_SHORT).show();
         };
         handler.postDelayed(timerRunnable, selectedMinutes * 60_000L);
@@ -1049,7 +1049,7 @@ public class MainActivity extends Activity {
         if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
         timerRunnable = null;
         timerMinutes = 0;
-        if (timerButton != null) timerButton.setText("AUTO OFF TIMER: OFF");
+        if (timerButton != null) timerButton.setText(LanguageManager.t(this, "AUTO OFF TIMER: OFF"));
         if (isTorchOn && cameraManager != null && cameraId != null) {
             try {
                 cameraManager.setTorchMode(cameraId, false);
