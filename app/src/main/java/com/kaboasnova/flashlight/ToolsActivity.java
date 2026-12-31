@@ -364,7 +364,7 @@ public class ToolsActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mime);
         intent.putExtra(Intent.EXTRA_TITLE,file.getName());
-        startActivityForResult(intent,1701);
+        ExportAdGate.showThen(this, () -> startActivityForResult(intent,1701));
     }
 
     private void copyStudioExport(Uri destination) {
@@ -984,7 +984,7 @@ public class ToolsActivity extends Activity {
         save.addCategory(Intent.CATEGORY_OPENABLE);
         save.setType(png ? "image/png" : "image/jpeg");
         save.putExtra(Intent.EXTRA_TITLE, png ? "KaboasNova-Edited.png" : "KaboasNova-Edited.jpg");
-        startActivityForResult(save, 1502);
+        ExportAdGate.showThen(this, () -> startActivityForResult(save, 1502));
     }
 
     private void pushPhotoUndo() {
@@ -1598,7 +1598,7 @@ public class ToolsActivity extends Activity {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("video/mp4");
             intent.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Trimmed.mp4");
-            startActivityForResult(intent, 1602);
+            ExportAdGate.showThen(this, () -> startActivityForResult(intent, 1602));
         });
     }
 
