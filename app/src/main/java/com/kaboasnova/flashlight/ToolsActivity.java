@@ -244,7 +244,7 @@ public class ToolsActivity extends Activity {
 
         addLabel("CREATIVE STUDIOS");
         addToolRow("Photo Studio", "Edit images", () -> showImageEditor(),
-                "Video Studio", "Trim & export", () -> showVideoEditor());
+                "Video Studio", "Multi-clip editing & export", () -> startActivity(new Intent(this, VideoStudioActivity.class)));
 
         addLabel("BOOKS & DOCUMENTS");
         addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
