@@ -90,11 +90,12 @@ public class PdfReaderActivity extends Activity {
         root.addView(findText,new LinearLayout.LayoutParams(-1,42));
         findText.setOnClickListener(v->searchPdfText());
         LinearLayout editBar=new LinearLayout(this); editBar.setGravity(Gravity.CENTER);
-        Button pen=button("Pen"), highlight=button("Highlight"), clear=button("Clear"), export=button("Export PDF");
+        Button pen=button("Pen"), highlight=button("Highlight"), undo=button("Undo"), clear=button("Clear"), export=button("Export PDF");
         editBar.addView(pen,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(highlight,new LinearLayout.LayoutParams(0,46,1));
+        editBar.addView(undo,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(clear,new LinearLayout.LayoutParams(0,46,1));
-        editBar.addView(export,new LinearLayout.LayoutParams(0,46,1.35f));
+        editBar.addView(export,new LinearLayout.LayoutParams(0,46,1.25f));
         root.addView(editBar);
         Button comment=button("Comment on page");
         root.addView(comment,new LinearLayout.LayoutParams(-1,44));
@@ -121,6 +122,7 @@ public class PdfReaderActivity extends Activity {
         pageLabel.setOnClickListener(v -> askPageNumber());
         pen.setOnClickListener(v -> { drawMode="pen"; annotationView.setMode(drawMode); toast("Pen mode"); });
         highlight.setOnClickListener(v -> { drawMode="highlight"; annotationView.setMode(drawMode); toast("Highlight mode"); });
+        undo.setOnClickListener(v -> annotationView.undoLastStroke());
         clear.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Clear annotations on this page?")
                 .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->annotationView.clear()).show());
         export.setOnClickListener(v -> chooseExportLocation());
@@ -355,6 +357,14 @@ public class PdfReaderActivity extends Activity {
         void savePage(int index){pageAnnotations.put(index,new ArrayList<>(strokes));}
         void loadPage(int index){strokes.clear();ArrayList<Stroke> saved=pageAnnotations.get(index);if(saved!=null)strokes.addAll(saved);activeStroke=null;invalidate();}
         void setMode(String value){mode=value;}
+        void undoLastStroke(){
+            if(activeStroke!=null){activeStroke=null;invalidate();return;}
+            if(strokes.isEmpty()){toast("There is no annotation stroke to undo.");return;}
+            strokes.remove(strokes.size()-1);
+            savePage(pageIndex);
+            invalidate();
+            toast("Last annotation stroke undone.");
+        }
         void clear(){strokes.clear();pageAnnotations.remove(pageIndex);pageComments.remove(pageIndex);activeStroke=null;invalidate();}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
