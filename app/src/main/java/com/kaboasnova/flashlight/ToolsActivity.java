@@ -733,14 +733,15 @@ public class ToolsActivity extends Activity {
     }
 
     private void openSelectedDocument(Uri uri, String type) {
-        Intent view = new Intent(Intent.ACTION_VIEW);
-        view.setDataAndType(uri, type);
-        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(Intent.createChooser(view, "Open file"));
-        } catch (Exception e) {
-            toast("Install a PDF or Office reader to open this file.");
+        if (type != null && type.toLowerCase(Locale.ROOT).contains("pdf")) {
+            Intent reader = new Intent(this, PdfReaderActivity.class);
+            reader.setData(uri);
+            reader.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try { startActivity(reader); }
+            catch (Exception e) { toast("This PDF could not be opened inside Kaboas Nova."); }
+            return;
         }
+        toast("DOC/DOCX internal reading is being added; this file has not been sent to another app.");
     }
 
     // ---------------- Image editor ----------------
