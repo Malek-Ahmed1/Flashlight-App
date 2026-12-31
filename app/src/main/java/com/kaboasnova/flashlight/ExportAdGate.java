@@ -59,7 +59,20 @@ public final class ExportAdGate {
         }
         if (!initialized) {
             initialize(activity.getApplicationContext());
-            continueExport.run();
+            final long deadline = android.os.SystemClock.uptimeMillis() + 8_000L;
+            final Runnable[] waitForSdk = new Runnable[1];
+            waitForSdk[0] = () -> {
+                if (activity.isFinishing()
+                        || (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) return;
+                if (initialized) {
+                    showThen(activity, continueExport);
+                } else if (android.os.SystemClock.uptimeMillis() >= deadline) {
+                    continueExport.run();
+                } else {
+                    MAIN.postDelayed(waitForSdk[0], 200L);
+                }
+            };
+            MAIN.post(waitForSdk[0]);
             return;
         }
         long now = System.currentTimeMillis();
