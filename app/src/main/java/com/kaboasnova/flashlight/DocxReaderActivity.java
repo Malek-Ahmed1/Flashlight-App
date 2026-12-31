@@ -1,6 +1,7 @@
 package com.kaboasnova.flashlight;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -55,6 +56,12 @@ public class DocxReaderActivity extends Activity {
         content.setMinLines(10);
         scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Button find=new Button(this); find.setText(LanguageManager.t(this, "Find text"));
+        root.addView(find,new LinearLayout.LayoutParams(-1,48));
+        find.setOnClickListener(v -> findDocumentText());
+        Button replace=new Button(this); replace.setText(LanguageManager.t(this, "Replace all"));
+        root.addView(replace,new LinearLayout.LayoutParams(-1,48));
+        replace.setOnClickListener(v -> replaceDocumentTextFromEditor());
         Button save=new Button(this); save.setText(LanguageManager.t(this, "Save edited DOCX copy"));
         root.addView(save,new LinearLayout.LayoutParams(-1,56));
         save.setOnClickListener(v -> {
@@ -73,6 +80,52 @@ public class DocxReaderActivity extends Activity {
             }
             content.setText(readDocx(sourceDocxFile));
         } catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Could not read this DOCX file."),Toast.LENGTH_LONG).show(); finish(); }
+    }
+
+    private void findDocumentText() {
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setHint("Text to find");
+        new AlertDialog.Builder(this).setTitle("Find in document").setView(query)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Find", (dialog, which) -> {
+                    String value = query.getText().toString();
+                    if (value.isEmpty()) { Toast.makeText(this, "Enter text to find.", Toast.LENGTH_SHORT).show(); return; }
+                    String source = content.getText().toString();
+                    int start = source.toLowerCase(java.util.Locale.ROOT).indexOf(value.toLowerCase(java.util.Locale.ROOT));
+                    if (start < 0) {
+                        Toast.makeText(this, "No matching text found.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        content.requestFocus();
+                        content.setSelection(start, start + value.length());
+                        Toast.makeText(this, "Match selected.", Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
+    }
+
+    private void replaceDocumentTextFromEditor() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(20, 8, 20, 4);
+        EditText find = new EditText(this);
+        find.setSingleLine(true);
+        find.setHint("Text to find");
+        EditText replacement = new EditText(this);
+        replacement.setSingleLine(true);
+        replacement.setHint("Replace with");
+        form.addView(find, new LinearLayout.LayoutParams(-1, 52));
+        form.addView(replacement, new LinearLayout.LayoutParams(-1, 52));
+        new AlertDialog.Builder(this).setTitle("Replace all occurrences").setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Replace", (dialog, which) -> {
+                    String target = find.getText().toString();
+                    if (target.isEmpty()) { Toast.makeText(this, "Enter text to replace.", Toast.LENGTH_SHORT).show(); return; }
+                    String original = content.getText().toString();
+                    int count = (original.length() - original.replace(target, "").length()) / target.length();
+                    if (count == 0) { Toast.makeText(this, "No matching text found.", Toast.LENGTH_SHORT).show(); return; }
+                    content.setText(original.replace(target, replacement.getText().toString()));
+                    Toast.makeText(this, count + " replacement(s) made.", Toast.LENGTH_SHORT).show();
+                }).show();
     }
 
     private String readDocx(File file) throws Exception {
