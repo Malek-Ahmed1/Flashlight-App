@@ -25,6 +25,7 @@ public class PdfReaderActivity extends Activity {
     private ImageView pageImage;
     private TextView pageLabel;
     private PdfRenderer.Page openedPage;
+    private Bitmap currentBitmap;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -70,14 +71,16 @@ public class PdfReaderActivity extends Activity {
         try {
             if(openedPage!=null){openedPage.close();openedPage=null;}
             openedPage=renderer.openPage(index);
-            int maxWidth=Math.min(getResources().getDisplayMetrics().widthPixels-32,1800);
+            int maxWidth=Math.min(getResources().getDisplayMetrics().widthPixels-32,1400);
             float scale=(float)maxWidth/(float)openedPage.getWidth();
             int width=Math.max(1,(int)(openedPage.getWidth()*scale));
             int height=Math.max(1,(int)(openedPage.getHeight()*scale));
-            Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-            bitmap.eraseColor(Color.WHITE);
-            openedPage.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-            pageImage.setImageBitmap(bitmap);
+            while ((long)width * (long)height > 4000000L) { width=Math.max(1,width*3/4); height=Math.max(1,height*3/4); }
+            if(currentBitmap!=null && !currentBitmap.isRecycled()) currentBitmap.recycle();
+            currentBitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            currentBitmap.eraseColor(Color.WHITE);
+            openedPage.render(currentBitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            pageImage.setImageBitmap(currentBitmap);
             pageIndex=index;
             pageLabel.setText((index+1)+" / "+renderer.getPageCount());
         } catch(Exception e) {
@@ -86,6 +89,7 @@ public class PdfReaderActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(openedPage!=null) openedPage.close();
+        if(currentBitmap!=null && !currentBitmap.isRecycled()) currentBitmap.recycle();
         if(renderer!=null) renderer.close();
         if(descriptor!=null) try{descriptor.close();}catch(Exception ignored){}
         super.onDestroy();
