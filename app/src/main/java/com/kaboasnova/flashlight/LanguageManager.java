@@ -110,6 +110,33 @@ public final class LanguageManager {
             case "OPEN RECORDINGS LIBRARY": return "فتح مكتبة التسجيلات";
             case "CHANGE VOICE OF SELECTED FILE": return "تغيير صوت الملف المحدد";
             case "CALCULATE QIBLA": return "حساب اتجاه القبلة";
+            case "DOCX Text Editor": return "محرر نصوص DOCX";
+            case "Text-only editing: saving creates a clean DOCX copy. Original formatting, tables and images are not preserved.": return "تحرير النص فقط: سيتم حفظ نسخة DOCX جديدة. لن يتم الاحتفاظ بالتنسيق الأصلي أو الجداول أو الصور.";
+            case "Document text": return "نص المستند";
+            case "Save edited DOCX copy": return "حفظ نسخة DOCX المعدلة";
+            case "Previous": return "السابق";
+            case "Next": return "التالي";
+            case "Go to page": return "انتقل إلى صفحة";
+            case "Cancel": return "إلغاء";
+            case "Open": return "فتح";
+            case "Enter a valid page number.": return "أدخل رقم صفحة صحيحًا.";
+            case "Unable to read this PDF.": return "تعذر قراءة ملف PDF.";
+            case "Page could not be rendered.": return "تعذر عرض الصفحة.";
+            case "Ready to record": return "جاهز للتسجيل";
+            case "●  Start recording": return "●  بدء التسجيل";
+            case "■  Stop and save": return "■  إيقاف وحفظ";
+            case "▶  Play latest recording": return "▶  تشغيل آخر تسجيل";
+            case "Export recording to phone": return "تصدير التسجيل إلى الهاتف";
+            case "Recordings are saved privately inside Kaboas Nova. Android microphone permission is required.": return "تُحفظ التسجيلات داخل كابواس نوفا. يلزم السماح باستخدام الميكروفون.";
+            case "Could not start recording. Check microphone access.": return "تعذر بدء التسجيل. تحقق من إذن الميكروفون.";
+            case "Recording failed.": return "فشل التسجيل.";
+            case "Recording was too short. Try again.": return "مدة التسجيل قصيرة جدًا. حاول مرة أخرى.";
+            case "No saved recording yet.": return "لا يوجد تسجيل محفوظ بعد.";
+            case "Playback finished.": return "انتهى التشغيل.";
+            case "Playing latest recording…": return "يتم تشغيل آخر تسجيل…";
+            case "Could not play the saved recording.": return "تعذر تشغيل التسجيل المحفوظ.";
+            case "Microphone permission was not granted.": return "لم يتم منح إذن الميكروفون.";
+            case "Edited DOCX copy saved.": return "تم حفظ نسخة DOCX المعدلة.";
             default: return value;
         }
     }
