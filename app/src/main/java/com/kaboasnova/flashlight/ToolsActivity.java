@@ -872,6 +872,11 @@ public class ToolsActivity extends Activity {
                 if (restored != null) { editedBitmap = restored; preview.setImageBitmap(restored); }
             }
         } else preview.setImageBitmap(editedBitmap);
+        Bitmap initialComposite = composePhotoLayers();
+        if (initialComposite != null) {
+            preview.setImageBitmap(initialComposite);
+            initialComposite.recycle();
+        }
         gap(10);
         addButton("Choose image", true, () -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
