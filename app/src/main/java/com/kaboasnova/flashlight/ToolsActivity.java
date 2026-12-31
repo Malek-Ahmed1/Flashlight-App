@@ -250,7 +250,9 @@ public class ToolsActivity extends Activity {
 
         addLabel("BOOKS & DOCUMENTS");
         addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
-                "Word Reader", "Built-in DOCX text reader", () -> openDocument("word"));
+                "Word Reader", "Built-in DOCX editor", () -> openDocument("word"));
+        addButton("PDF ORGANIZER  •  MERGE / EXTRACT PAGES", false,
+                () -> startActivity(new Intent(this, PdfToolsActivity.class)));
 
         addLabel("PRODUCTIVITY");
         addToolRow("Calculator", "Expression & percentage", () -> showCalculator(),
