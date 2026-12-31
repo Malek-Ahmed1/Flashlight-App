@@ -249,6 +249,14 @@ public class ToolsActivity extends Activity {
                 "Notes", "Multi-note auto-save", () -> showNotes());
         addToolRow("Calendar", "Local events", () -> showCalendar(),
                 "Weather", "Live city forecast", () -> showWeather());
+        addToolRow("Audio Recorder", "Record & replay privately", () -> {
+            startActivity(new Intent(this, AudioRecorderActivity.class));
+        }, "Screen Recorder", "Capture your screen", () -> {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Screen Recorder")
+                    .setMessage("Use the screen recording control on the app's main screen to start or stop a capture.")
+                    .setPositiveButton("OK", null).show();
+        });
 
         addLabel("APP SETTINGS");
         addButton("Language  •  English / العربية", false, () -> showSettings());
