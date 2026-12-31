@@ -309,6 +309,8 @@ public class VideoStudioActivity extends Activity {
         gap(8);
         TextView previewHint = label("Tap a clip in the timeline to preview it here.", 12, MUTED, false);
         content.addView(previewHint, full(-2));
+        gap(6);
+        content.addView(action("Preview Composite Frame", false, this::showCompositeFramePreview), full(46));
         gap(14);
 
         section("TEXT & LOOK");
@@ -556,6 +558,110 @@ public class VideoStudioActivity extends Activity {
         } catch (Exception e) {
             setStatus("Could not preview this clip.");
         }
+    }
+
+    private void showCompositeFramePreview() {
+        if (imageLayers.isEmpty() && textLayers.isEmpty()) {
+            toast("Add an image or text layer first.");
+            return;
+        }
+
+        LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setPadding(dp(14), dp(8), dp(14), dp(8));
+        holder.addView(label("Timeline position (seconds)", 12, MUTED, true), full(24));
+        EditText timeInput = numberField("0");
+        holder.addView(timeInput, full(46));
+        gap(4);
+
+        FrameLayout canvas = new FrameLayout(this);
+        canvas.setBackgroundColor(Color.BLACK);
+        canvas.setClipChildren(true);
+        canvas.setClipToPadding(true);
+        holder.addView(canvas, full(190));
+
+        ArrayList<Bitmap> previewBitmaps = new ArrayList<>();
+        Runnable renderFrame = () -> {
+            for (Bitmap old : previewBitmaps) {
+                if (old != null && !old.isRecycled()) old.recycle();
+            }
+            previewBitmaps.clear();
+            canvas.removeAllViews();
+            long timeMs;
+            try {
+                double seconds = Double.parseDouble(timeInput.getText().toString().trim());
+                if (seconds < 0 || seconds > 86400) throw new IllegalArgumentException();
+                timeMs = (long) (seconds * 1000);
+            } catch (Exception invalid) {
+                toast("Enter a valid timeline time in seconds.");
+                return;
+            }
+
+            int visibleCount = 0;
+            for (ImageLayer layer : imageLayers) {
+                if (timeMs < layer.startMs || timeMs >= layer.endMs) continue;
+                try {
+                    Bitmap bitmap = decodeImageForExport(layer);
+                    previewBitmaps.add(bitmap);
+                    ImageView image = new ImageView(this);
+                    image.setImageBitmap(bitmap);
+                    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    image.setAlpha(layer.opacity);
+                    image.setRotation(layer.rotationDegrees);
+                    float factor = Math.max(0.25f, Math.min(1.7f, layer.scale / 0.42f));
+                    image.setScaleX(factor);
+                    image.setScaleY(factor);
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                            dp(150), dp(110), Gravity.CENTER);
+                    canvas.addView(image, params);
+                    image.setTranslationX(layer.anchorX * dp(190) * 0.34f);
+                    image.setTranslationY(-layer.anchorY * dp(190) * 0.34f);
+                    visibleCount++;
+                } catch (Exception ignored) {
+                    toast("Could not load " + layer.name + " for preview.");
+                }
+            }
+
+            for (TextLayer layer : textLayers) {
+                if (timeMs < layer.startMs || timeMs >= layer.endMs) continue;
+                TextView caption = label(layer.text, Math.max(10, Math.round(19f * layer.scale / 0.34f)),
+                        layer.color, true);
+                caption.setGravity(Gravity.CENTER);
+                caption.setShadowLayer(dp(3), dp(1), dp(1), Color.BLACK);
+                caption.setMaxWidth(dp(270));
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        -2, -2, Gravity.CENTER);
+                canvas.addView(caption, params);
+                caption.setTranslationX(layer.anchorX * dp(190) * 0.34f);
+                caption.setTranslationY(-layer.anchorY * dp(190) * 0.34f);
+                visibleCount++;
+            }
+            if (visibleCount == 0) {
+                TextView empty = label("No overlay is active at " + shortTime(timeMs), 13, MUTED, false);
+                empty.setGravity(Gravity.CENTER);
+                canvas.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+            }
+        };
+
+        LinearLayout actions = horizontal();
+        actions.addView(action("Render Frame", true, renderFrame), weight(1, 44));
+        actions.addView(action("Close", false, () -> {}), weight(1, 44));
+        holder.addView(actions, full(46));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Composite Overlay Preview")
+                .setView(holder)
+                .setPositiveButton("Done", null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            canvas.removeAllViews();
+            for (Bitmap bitmap : previewBitmaps) {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            }
+            previewBitmaps.clear();
+        });
+        dialog.show();
+        renderFrame.run();
     }
 
     private void renderTimeline() {
