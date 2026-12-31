@@ -702,6 +702,7 @@ public class VideoStudioActivity extends Activity {
 
             LinearLayout controls = horizontal();
             controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
+            controls.addView(action("Split", false, () -> splitClip(position)), weight(1, 40));
             controls.addView(action("Rotate", false, () -> rotateClip(position)), weight(1, 40));
             controls.addView(action(clip.muteAudio ? "Unmute" : "Mute", false, () -> toggleClipAudio(position)), weight(1, 40));
             controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
@@ -1122,6 +1123,55 @@ public class VideoStudioActivity extends Activity {
                         setStatus("Clip trim updated.");
                     } catch (Exception e) {
                         toast("Use a valid range within the clip duration.");
+                    }
+                }).show();
+    }
+
+    private void splitClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        VideoClip original = clips.get(index);
+        if (original.durationMs <= 0 || original.endMs - original.startMs < 2) {
+            toast("This clip needs a readable duration before it can be split.");
+            return;
+        }
+
+        EditText splitAt = numberField(String.format(Locale.US, "%.2f",
+                (original.startMs + original.endMs) / 2000.0));
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        form.addView(label("Split point inside the source clip (seconds)", 12, MUTED, true));
+        form.addView(splitAt, full(50));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Split Clip " + (index + 1))
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Split", (dialog, which) -> {
+                    try {
+                        double seconds = Double.parseDouble(splitAt.getText().toString().trim());
+                        long pointMs = (long) (seconds * 1000);
+                        if (pointMs <= original.startMs || pointMs >= original.endMs) {
+                            throw new IllegalArgumentException();
+                        }
+                        VideoClip second = new VideoClip();
+                        second.uri = original.uri;
+                        second.name = original.name + " (part 2)";
+                        second.durationMs = original.durationMs;
+                        second.startMs = pointMs;
+                        second.endMs = original.endMs;
+                        second.rotationDegrees = original.rotationDegrees;
+                        second.muteAudio = original.muteAudio;
+
+                        original.endMs = pointMs;
+                        clips.add(index + 1, second);
+                        renderTimeline();
+                        saveSession();
+                        previewClip(index);
+                        setStatus("Clip split into two editable segments.");
+                        toast("Clip split successfully.");
+                    } catch (Exception e) {
+                        toast("Choose a split point strictly between the clip's trim start and end.");
                     }
                 }).show();
     }
