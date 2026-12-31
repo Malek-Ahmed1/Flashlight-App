@@ -1,6 +1,7 @@
 package com.kaboasnova.flashlight;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.pdf.PdfRenderer;
@@ -10,6 +11,7 @@ import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,6 +28,7 @@ public class PdfReaderActivity extends Activity {
     private TextView pageLabel;
     private PdfRenderer.Page openedPage;
     private Bitmap currentBitmap;
+    private float zoom = 1.0f;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,6 +48,15 @@ public class PdfReaderActivity extends Activity {
         bar.addView(pageLabel,new LinearLayout.LayoutParams(0,52,1));
         bar.addView(next,new LinearLayout.LayoutParams(0,52,1));
         root.addView(bar);
+        LinearLayout zoomBar=new LinearLayout(this);
+        zoomBar.setGravity(Gravity.CENTER);
+        Button zoomOut=new Button(this); zoomOut.setText("−");
+        Button zoomIn=new Button(this); zoomIn.setText("+");
+        Button jump=new Button(this); jump.setText("Go to page");
+        zoomBar.addView(zoomOut,new LinearLayout.LayoutParams(0,48,1));
+        zoomBar.addView(jump,new LinearLayout.LayoutParams(0,48,2));
+        zoomBar.addView(zoomIn,new LinearLayout.LayoutParams(0,48,1));
+        root.addView(zoomBar);
         pageImage = new ImageView(this);
         pageImage.setAdjustViewBounds(true);
         pageImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -54,6 +66,10 @@ public class PdfReaderActivity extends Activity {
         setContentView(root);
         prev.setOnClickListener(v -> renderPage(pageIndex-1));
         next.setOnClickListener(v -> renderPage(pageIndex+1));
+        zoomOut.setOnClickListener(v -> { zoom=Math.max(0.65f,zoom-0.2f); renderPage(pageIndex); });
+        zoomIn.setOnClickListener(v -> { zoom=Math.min(2.2f,zoom+0.2f); renderPage(pageIndex); });
+        jump.setOnClickListener(v -> askPageNumber());
+        pageLabel.setOnClickListener(v -> askPageNumber());
         Uri uri=getIntent().getData();
         if(uri==null){ finish(); return; }
         try {
@@ -72,7 +88,7 @@ public class PdfReaderActivity extends Activity {
             if(openedPage!=null){openedPage.close();openedPage=null;}
             openedPage=renderer.openPage(index);
             int maxWidth=Math.min(getResources().getDisplayMetrics().widthPixels-32,1400);
-            float scale=(float)maxWidth/(float)openedPage.getWidth();
+            float scale=((float)maxWidth/(float)openedPage.getWidth())*zoom;
             int width=Math.max(1,(int)(openedPage.getWidth()*scale));
             int height=Math.max(1,(int)(openedPage.getHeight()*scale));
             while ((long)width * (long)height > 4000000L) { width=Math.max(1,width*3/4); height=Math.max(1,height*3/4); }
@@ -87,6 +103,19 @@ public class PdfReaderActivity extends Activity {
             Toast.makeText(this,"Page could not be rendered.",Toast.LENGTH_SHORT).show();
         }
     }
+    private void askPageNumber() {
+        if(renderer==null) return;
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("1 - "+renderer.getPageCount());
+        new AlertDialog.Builder(this).setTitle("Go to page").setView(input)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Open",(dialog,which)->{
+                    try { int page=Integer.parseInt(input.getText().toString().trim())-1; renderPage(page); }
+                    catch(Exception e) { Toast.makeText(this,"Enter a valid page number.",Toast.LENGTH_SHORT).show(); }
+                }).show();
+    }
+
     @Override protected void onDestroy(){
         if(openedPage!=null) openedPage.close();
         if(currentBitmap!=null && !currentBitmap.isRecycled()) currentBitmap.recycle();
