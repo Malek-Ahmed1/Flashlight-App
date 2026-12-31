@@ -1149,6 +1149,34 @@ public class ToolsActivity extends Activity {
                 .setNegativeButton("Close", null).show();
     }
 
+    private void duplicatePhotoLayer(int index) {
+        if (index < 0 || index >= photoLayers.size()) return;
+        if (photoLayers.size() >= 12) { toast("A photo project can contain up to 12 editable image layers."); return; }
+        PhotoLayer source = photoLayers.get(index);
+        File original = new File(photoLayersDirectory(), source.fileName);
+        File copy = new File(photoLayersDirectory(), "layer-" + System.currentTimeMillis() + "-copy.png");
+        try (FileInputStream in = new FileInputStream(original); FileOutputStream out = new FileOutputStream(copy)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            PhotoLayer duplicate = new PhotoLayer();
+            duplicate.fileName = copy.getName();
+            duplicate.name = source.name + " (copy)";
+            duplicate.opacity = source.opacity;
+            duplicate.scale = source.scale;
+            duplicate.offsetX = source.offsetX;
+            duplicate.offsetY = source.offsetY;
+            duplicate.rotation = source.rotation;
+            photoLayers.add(index + 1, duplicate);
+            savePhotoLayers();
+            showImageEditorWithPreview(editedBitmap);
+            toast("Image layer duplicated.");
+        } catch (Exception e) {
+            if (copy.exists()) copy.delete();
+            toast("Could not duplicate this image layer.");
+        }
+    }
+
     private void editPhotoLayer(PhotoLayer layer, int index) {
         ScrollView scroll = new ScrollView(this);
         LinearLayout controls = new LinearLayout(this);
@@ -1170,6 +1198,24 @@ public class ToolsActivity extends Activity {
         controls.addView(xLabel, lp(-1, 30)); controls.addView(xPosition, lp(-1, 44));
         controls.addView(yLabel, lp(-1, 30)); controls.addView(yPosition, lp(-1, 44));
         controls.addView(rotationLabel, lp(-1, 30)); controls.addView(rotation, lp(-1, 44));
+        Button rename = button("Rename layer", false);
+        controls.addView(rename, lp(-1, 46));
+        rename.setOnClickListener(v -> {
+            EditText nameInput = field("Layer name", false);
+            nameInput.setText(layer.name);
+            new AlertDialog.Builder(this).setTitle("Rename image layer").setView(nameInput)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save", (dialog, which) -> {
+                        String value = nameInput.getText().toString().trim();
+                        if (value.isEmpty()) { toast("Enter a layer name."); return; }
+                        layer.name = value;
+                        savePhotoLayers();
+                        showImageEditorWithPreview(editedBitmap);
+                    }).show();
+        });
+        Button duplicate = button("Duplicate layer", false);
+        controls.addView(duplicate, lp(-1, 46));
+        duplicate.setOnClickListener(v -> duplicatePhotoLayer(index));
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int v, boolean user) { opacityLabel.setText("Opacity: " + v + "%"); }
             public void onStartTrackingTouch(SeekBar b) {}
