@@ -691,6 +691,7 @@ public class VideoStudioActivity extends Activity {
             nameBox.addView(label("CLIP " + (i + 1), 10, TEAL, true));
             TextView name = label(clip.name, 13, WHITE, true);
             name.setMaxLines(1);
+            name.setOnClickListener(v -> renameClip(position));
             nameBox.addView(name, full(24));
             String durationText = clip.durationMs > 0
                     ? shortTime(clip.startMs) + " → " + shortTime(clip.endMs) + "  •  " + shortTime(length)
@@ -1125,6 +1126,28 @@ public class VideoStudioActivity extends Activity {
                     } catch (Exception e) {
                         toast("Use a valid range within the clip duration.");
                     }
+                }).show();
+    }
+
+    private void renameClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        VideoClip clip = clips.get(index);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(clip.name);
+        input.setTextColor(WHITE);
+        input.setHintTextColor(MUTED);
+        input.setPadding(dp(12), 0, dp(12), 0);
+        input.setBackground(round(CARD_LIGHT, 10));
+        new AlertDialog.Builder(this).setTitle("Rename clip").setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    String value = input.getText().toString().trim();
+                    if (value.isEmpty()) { toast("Enter a clip name."); return; }
+                    clip.name = value;
+                    renderTimeline();
+                    saveSession();
+                    setStatus("Clip renamed.");
                 }).show();
     }
 
