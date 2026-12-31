@@ -275,8 +275,8 @@ public class ToolsActivity extends Activity {
         addToolRow("Audio Recorder", "Record & replay privately", () -> {
             startActivity(new Intent(this, AudioRecorderActivity.class));
         }, "Studio Library", "Browse saved projects", () -> showStudioLibrary());
-        addToolRow("Screen & Voice", "Screen and voice capture", () -> openMainPage(1),
-                "Compass & Qibla", "Direction to the Kaaba", () -> openMainPage(3));
+        addToolRow("Flashlight & SOS", "Torch, emergency and strobe modes", () -> openMainPage(0),
+                "Screen & Voice", "Screen and voice capture", () -> openMainPage(1));
         addToolRow("Compass & Qibla", "Direction to the Kaaba", () -> openMainPage(3),
                 "Voice Effects", "Change recorded voice", () -> openMainPage(2));
 
