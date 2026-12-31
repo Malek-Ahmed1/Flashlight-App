@@ -295,6 +295,7 @@ public class ToolsActivity extends Activity {
         java.util.ArrayList<File> files = new java.util.ArrayList<>();
         collectStudioFiles(new File(getFilesDir(), "studio-projects"), files);
         collectStudioFiles(new File(getFilesDir(), "audio-recordings"), files);
+        collectStudioFiles(getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), files);
         java.util.Collections.sort(files, (a,b) -> Long.compare(b.lastModified(), a.lastModified()));
         if (files.isEmpty()) {
             addLabel("No saved projects yet. Edit a photo, export a video or record audio first.");
