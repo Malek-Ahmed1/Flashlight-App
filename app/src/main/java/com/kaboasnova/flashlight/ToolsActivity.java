@@ -1563,16 +1563,37 @@ public class ToolsActivity extends Activity {
         final Bitmap snapshot = composePhotoLayers();
         if (snapshot == null) { toast("Could not prepare image export."); return; }
         new Thread(() -> {
-            try (OutputStream out = getContentResolver().openOutputStream(destination)) {
-                if (out == null) throw new Exception("Cannot save image.");
-                snapshot.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, png ? 100 : 92, out);
-                runOnUiThread(() -> toast(png ? "PNG image saved." : "JPEG image saved."));
+            File verified = null;
+            try {
+                verified = File.createTempFile("kaboas-photo-verified-", png ? ".png" : ".jpg", getCacheDir());
+                try (OutputStream tempOut = new FileOutputStream(verified)) {
+                    if (!snapshot.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG,
+                            png ? 100 : 92, tempOut)) throw new Exception("Image encoder failed.");
+                    tempOut.flush();
+                }
+                BitmapFactory.Options check = new BitmapFactory.Options();
+                check.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(verified.getAbsolutePath(), check);
+                if (check.outWidth != snapshot.getWidth() || check.outHeight != snapshot.getHeight()
+                        || check.outWidth <= 0 || check.outHeight <= 0) {
+                    throw new Exception("Exported image verification failed.");
+                }
+                try (InputStream in = new FileInputStream(verified);
+                     OutputStream out = getContentResolver().openOutputStream(destination)) {
+                    if (out == null) throw new Exception("Cannot save image.");
+                    byte[] buffer = new byte[16384];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                runOnUiThread(() -> toast(png ? "PNG image saved and verified." : "JPEG image saved and verified."));
             } catch (Exception e) {
-                runOnUiThread(() -> toast("Could not save image."));
+                runOnUiThread(() -> toast("Could not save image: " + e.getMessage()));
             } finally {
-                if(!snapshot.isRecycled()) snapshot.recycle();
+                if (verified != null && verified.exists()) verified.delete();
+                if (!snapshot.isRecycled()) snapshot.recycle();
             }
-        },"photo-image-export").start();
+        }, "photo-image-verified-export").start();
     }
 
     // ---------------- Video editor ----------------
