@@ -138,7 +138,7 @@ public class AudioRecorderActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("audio/mp4");
         intent.putExtra(Intent.EXTRA_TITLE,currentFile!=null?currentFile.getName():"KaboasNova-Audio.m4a");
-        startActivityForResult(intent,72);
+        ExportAdGate.showThen(this, () -> startActivityForResult(intent,72));
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
