@@ -1149,6 +1149,18 @@ public class ToolsActivity extends Activity {
                 .setNegativeButton("Close", null).show();
     }
 
+    private void movePhotoLayer(int index, int direction) {
+        int target = index + direction;
+        if (index < 0 || index >= photoLayers.size() || target < 0 || target >= photoLayers.size()) {
+            toast("This layer is already at that end of the stack.");
+            return;
+        }
+        java.util.Collections.swap(photoLayers, index, target);
+        savePhotoLayers();
+        showImageEditorWithPreview(editedBitmap);
+        toast("Layer order updated.");
+    }
+
     private void duplicatePhotoLayer(int index) {
         if (index < 0 || index >= photoLayers.size()) return;
         if (photoLayers.size() >= 12) { toast("A photo project can contain up to 12 editable image layers."); return; }
@@ -1216,6 +1228,12 @@ public class ToolsActivity extends Activity {
         Button duplicate = button("Duplicate layer", false);
         controls.addView(duplicate, lp(-1, 46));
         duplicate.setOnClickListener(v -> duplicatePhotoLayer(index));
+        Button moveUp = button("Move layer up", false);
+        controls.addView(moveUp, lp(-1, 46));
+        moveUp.setOnClickListener(v -> movePhotoLayer(index, -1));
+        Button moveDown = button("Move layer down", false);
+        controls.addView(moveDown, lp(-1, 46));
+        moveDown.setOnClickListener(v -> movePhotoLayer(index, 1));
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int v, boolean user) { opacityLabel.setText("Opacity: " + v + "%"); }
             public void onStartTrackingTouch(SeekBar b) {}
