@@ -240,7 +240,7 @@ public class DocxReaderActivity extends Activity {
                     cursor=end;
                     String opening=runs.get(runIndex)[0];
                     if((value.startsWith(" ") || value.endsWith(" ")) && !opening.contains("xml:space=")) {
-                        opening=opening.substring(0,opening.length()-1)+" xml:space=\\"preserve\\">";
+                        opening=opening.substring(0,opening.length()-1)+" xml:space=\"preserve\">";
                     }
                     String replacement=opening+escapeXml(value)+runs.get(runIndex)[1];
                     originalRuns.appendReplacement(rebuilt,Matcher.quoteReplacement(replacement));
@@ -249,7 +249,7 @@ public class DocxReaderActivity extends Activity {
                 originalRuns.appendTail(rebuilt);
                 updated=rebuilt.toString();
             } else if(!line.isEmpty()) {
-                updated=updated.replace("</w:p>","<w:r><w:t xml:space=\\"preserve\\">"+escapeXml(line)+"</w:t></w:r></w:p>");
+                updated=updated.replace("</w:p>","<w:r><w:t xml:space=\"preserve\">"+escapeXml(line)+"</w:t></w:r></w:p>");
             }
             paragraphs.appendReplacement(output,Matcher.quoteReplacement(updated));
             index++;
@@ -259,7 +259,7 @@ public class DocxReaderActivity extends Activity {
         if(lines.length>index) {
             StringBuilder extra=new StringBuilder();
             for(int i=index;i<lines.length;i++) {
-                extra.append("<w:p><w:r><w:t xml:space=\\"preserve\\">").append(escapeXml(lines[i]))
+                extra.append("<w:p><w:r><w:t xml:space=\"preserve\">").append(escapeXml(lines[i]))
                         .append("</w:t></w:r></w:p>");
             }
             result=result.replace("</w:body>",extra+"</w:body>");
@@ -268,7 +268,7 @@ public class DocxReaderActivity extends Activity {
     }
 
     private String unescapeXml(String value) {
-        return value.replace("&lt;","<").replace("&gt;",">").replace("&quot;","\\\"")
+        return value.replace("&lt;","<").replace("&gt;",">").replace("&quot;","\\"")
                 .replace("&apos;","'").replace("&amp;","&");
     }
 
