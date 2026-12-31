@@ -36,6 +36,7 @@ import java.util.Map;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 
@@ -202,8 +203,11 @@ public class PdfReaderActivity extends Activity {
                 PDPage page=document.getPage(i);
                 ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
                 if(pageStrokes==null || pageStrokes.isEmpty()) continue;
-                float pageWidth=page.getMediaBox().getWidth();
-                float pageHeight=page.getMediaBox().getHeight();
+                PDRectangle crop=page.getCropBox();
+                float pageWidth=crop.getWidth();
+                float pageHeight=crop.getHeight();
+                float pageLeft=crop.getLowerLeftX();
+                float pageBottom=crop.getLowerLeftY();
                 try(PDPageContentStream stream=new PDPageContentStream(document,page,PDPageContentStream.AppendMode.APPEND,true,true)){
                     for(AnnotationView.Stroke stroke:pageStrokes){
                         if(stroke.points.size()<2) continue;
@@ -219,10 +223,10 @@ public class PdfReaderActivity extends Activity {
                         stream.setLineCapStyle(1);
                         stream.setLineJoinStyle(1);
                         PointF first=stroke.points.get(0);
-                        stream.moveTo(first.x*pageWidth,(1f-first.y)*pageHeight);
+                        stream.moveTo(pageLeft+first.x*pageWidth,pageBottom+(1f-first.y)*pageHeight);
                         for(int p=1;p<stroke.points.size();p++){
                             PointF point=stroke.points.get(p);
-                            stream.lineTo(point.x*pageWidth,(1f-point.y)*pageHeight);
+                            stream.lineTo(pageLeft+point.x*pageWidth,pageBottom+(1f-point.y)*pageHeight);
                         }
                         stream.stroke();
                     }
