@@ -91,6 +91,7 @@ public class VideoStudioActivity extends Activity {
         long startMs;
         long endMs;
         int rotationDegrees;
+        boolean muteAudio;
 
         JSONObject toJson() throws Exception {
             JSONObject item = new JSONObject();
@@ -100,6 +101,7 @@ public class VideoStudioActivity extends Activity {
             item.put("start", startMs);
             item.put("end", endMs);
             item.put("rotation", rotationDegrees);
+            item.put("muteAudio", muteAudio);
             return item;
         }
     }
@@ -146,7 +148,6 @@ public class VideoStudioActivity extends Activity {
         projectName = new EditText(this);
         projectName.setSingleLine(true);
         projectName.setText("Untitled Project");
-        if (overlayText != null) overlayText.setText("");
         projectName.setTextColor(WHITE);
         projectName.setHintTextColor(MUTED);
         projectName.setHint("Project name");
@@ -380,6 +381,7 @@ public class VideoStudioActivity extends Activity {
             LinearLayout controls = horizontal();
             controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
             controls.addView(action("Rotate", false, () -> rotateClip(position)), weight(1, 40));
+            controls.addView(action(clip.muteAudio ? "Unmute" : "Mute", false, () -> toggleClipAudio(position)), weight(1, 40));
             controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
             controls.addView(action("↓", false, () -> moveClip(position, 1)), weight(1, 40));
             controls.addView(action("Delete", false, () -> removeClip(position)), weight(1, 40));
@@ -457,6 +459,16 @@ public class VideoStudioActivity extends Activity {
         saveSession();
     }
 
+    private void toggleClipAudio(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        clips.get(index).muteAudio = !clips.get(index).muteAudio;
+        renderTimeline();
+        saveSession();
+        setStatus(clips.get(index).muteAudio
+                ? "Original audio muted for clip " + (index + 1) + "."
+                : "Original audio restored for clip " + (index + 1) + ".");
+    }
+
     private void rotateClip(int index) {
         if (index < 0 || index >= clips.size()) return;
         VideoClip clip = clips.get(index);
@@ -502,7 +514,8 @@ public class VideoStudioActivity extends Activity {
                                     .setEndPositionMs(clip.endMs)
                                     .build());
                 }
-                EditedMediaItem.Builder editedBuilder = new EditedMediaItem.Builder(mediaBuilder.build());
+                EditedMediaItem.Builder editedBuilder = new EditedMediaItem.Builder(mediaBuilder.build())
+                        .setRemoveAudio(clip.muteAudio);
                 ArrayList<Effect> clipEffects = new ArrayList<>();
                 if (clip.rotationDegrees != 0) {
                     clipEffects.add(new ScaleAndRotateTransformation.Builder()
@@ -711,6 +724,7 @@ public class VideoStudioActivity extends Activity {
                 clip.startMs = item.optLong("start", 0);
                 clip.endMs = item.optLong("end", clip.durationMs);
                 clip.rotationDegrees = item.optInt("rotation", 0);
+                clip.muteAudio = item.optBoolean("muteAudio", false);
                 clips.add(clip);
             }
         }
@@ -729,6 +743,7 @@ public class VideoStudioActivity extends Activity {
         backgroundAudioUri = null;
         backgroundAudioName = "";
         projectName.setText("Untitled Project");
+        if (overlayText != null) overlayText.setText("");
         audioLabel.setText("No background music added.");
         if (preview != null) preview.setVideoURI(null);
         exportedVideo = null;
