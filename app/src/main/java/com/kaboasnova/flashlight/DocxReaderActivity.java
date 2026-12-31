@@ -20,7 +20,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;\nimport java.util.ArrayList;
+import java.util.regex.Pattern;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -162,41 +162,17 @@ public class DocxReaderActivity extends Activity {
             String paragraph=paragraphs.group();
             String line=index<lines.length?lines[index]:"";
             Matcher texts=textPattern.matcher(paragraph);
-            ArrayList<Integer> lengths=new ArrayList<>();
-            while(texts.find()) lengths.add(unescapeXml(texts.group(2)).length());
-            int totalOriginal=0;
-            for(Integer length:lengths) totalOriginal+=length;
-            texts.reset();
-
             StringBuffer changed=new StringBuffer();
-            int runIndex=0;
-            int cursor=0;
+            boolean foundText=false;
             while(texts.find()) {
-                int take;
-                if(runIndex==lengths.size()-1) {
-                    take=line.length()-cursor;
-                } else if(totalOriginal==0) {
-                    take=0;
-                } else {
-                    take=(int)Math.floor((double)line.length()*lengths.get(runIndex)/totalOriginal);
-                }
-                take=Math.max(0,Math.min(take,line.length()-cursor));
-                String value=line.substring(cursor,cursor+take);
-                cursor+=take;
-                String opening=texts.group(1);
-                if(!value.isEmpty() && (value.startsWith(" ") || value.endsWith(" "))
-                        && !opening.contains("xml:space=")) {
-                    opening=opening.substring(0,opening.length()-1)+" xml:space=\\"preserve\\">";
-                }
-                String node=opening+escapeXml(value)+texts.group(3);
-                texts.appendReplacement(changed,Matcher.quoteReplacement(node));
-                runIndex++;
+                String value=foundText?"":escapeXml(line);
+                texts.appendReplacement(changed,Matcher.quoteReplacement(texts.group(1)+value+texts.group(3)));
+                foundText=true;
             }
             texts.appendTail(changed);
             String updated=changed.toString();
-            if(lengths.isEmpty() && !line.isEmpty()) {
-                updated=updated.replace("</w:p>","<w:r><w:t xml:space=\\"preserve\\">"
-                        +escapeXml(line)+"</w:t></w:r></w:p>");
+            if(!foundText && !line.isEmpty()) {
+                updated=updated.replace("</w:p>","<w:r><w:t xml:space=\"preserve\">"+escapeXml(line)+"</w:t></w:r></w:p>");
             }
             paragraphs.appendReplacement(output,Matcher.quoteReplacement(updated));
             index++;
@@ -206,17 +182,12 @@ public class DocxReaderActivity extends Activity {
         if(lines.length>index) {
             StringBuilder extra=new StringBuilder();
             for(int i=index;i<lines.length;i++) {
-                extra.append("<w:p><w:r><w:t xml:space=\\"preserve\\">").append(escapeXml(lines[i]))
+                extra.append("<w:p><w:r><w:t xml:space=\"preserve\">").append(escapeXml(lines[i]))
                         .append("</w:t></w:r></w:p>");
             }
             result=result.replace("</w:body>",extra+"</w:body>");
         }
         return result;
-    }
-
-    private String unescapeXml(String value) {
-        return value.replace("&lt;","<").replace("&gt;",">").replace("&quot;","\\\"")
-                .replace("&apos;","'").replace("&amp;","&");
     }
 
     @Override protected void onDestroy() {
