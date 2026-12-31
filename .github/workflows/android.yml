@@ -53,9 +53,18 @@ jobs:
       - name: Verify RELEASE APK exists
         run: test -s app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload RELEASE APK
+      - name: Upload signed RELEASE APK
+        if: ${{ env.RELEASE_KEYSTORE_PATH != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: flashlight-release-apk
+          name: kaboasnova-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload TEST APK (not for app stores)
+        if: ${{ env.RELEASE_KEYSTORE_PATH == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaboasnova-test-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
