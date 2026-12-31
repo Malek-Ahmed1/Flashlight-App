@@ -5,8 +5,8 @@
 - Video Studio: multi-clip timeline, clip trimming and ordering, background audio, timed text and image overlays, per-clip rotation/muting, composite overlay-frame preview, MP4 export.
 
 ## Books and documents
-- PDF Reader: page navigation and zoom, pen/highlighter annotations, and export that appends vector annotations to the original PDF so original selectable text and page content remain intact.
-- PDF Organizer: merge PDFs, extract page ranges, and reorder all pages.
+- PDF Reader: page navigation and zoom, pen/highlighter drawing, anchored comments, and vector annotation export that appends vector annotations to the original PDF so original selectable text and page content remain intact.
+- PDF Organizer: merge PDFs, extract page ranges, reorder all pages, and rotate pages.
 - DOCX Editor: edit document text while retaining the original DOCX package and its other parts (including tables and images). Inline formatting within edited paragraphs may change.
 
 ## Productivity and utilities
