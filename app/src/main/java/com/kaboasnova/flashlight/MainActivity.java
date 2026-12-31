@@ -186,6 +186,8 @@ public class MainActivity extends Activity {
         screenRoot.addView(shell,new FrameLayout.LayoutParams(-1,-1));
         setContentView(screenRoot);
         showPage(0);
+        int requestedPage = getIntent().getIntExtra("open_page", 0);
+        if (requestedPage >= 1 && requestedPage <= 3) showPage(requestedPage);
     }
 
     private LinearLayout page(String title){
