@@ -302,7 +302,7 @@ public class ToolsActivity extends Activity {
             }
         }
         gap(8);
-        addLabel("Supports +, −, ×, ÷, %, decimals and parentheses.");
+        addLabel("Supports +, −, ×, ÷, percentage, decimals and parentheses.");
     }
 
     private void calculatorKey(String key) {
@@ -364,7 +364,7 @@ public class ToolsActivity extends Activity {
                     double d = factor();
                     if (d == 0) throw new ArithmeticException();
                     v /= d;
-                } else if (c == '%') { pos++; v %= factor(); }
+                } else if (c == '%') { pos++; v /= 100.0; }
                 else break;
             }
             return v;
