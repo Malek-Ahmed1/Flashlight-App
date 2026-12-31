@@ -917,6 +917,7 @@ public class ToolsActivity extends Activity {
             applyPhotoMatrix(cm.getArray());
         });
         addButton("Add text overlay", true, () -> addTextOverlay());
+        addButton("Draw / add signature", false, () -> drawOnImage());
         addButton("Undo last edit", false, () -> undoPhotoEdit());
         addButton("Redo edit", false, () -> redoPhotoEdit());
         addButton("Export as JPEG", true, () -> startImageExport(false));
@@ -993,6 +994,68 @@ public class ToolsActivity extends Activity {
         editedBitmap.recycle(); editedBitmap=next;
         saveImageProject();
         showImageEditorWithPreview(next);
+    }
+
+    private void drawOnImage() {
+        if(editedBitmap==null){toast("Choose an image first.");return;}
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+        ImageView base=new ImageView(this);
+        base.setImageBitmap(editedBitmap);
+        base.setScaleType(ImageView.ScaleType.FIT_XY);
+        frame.addView(base,new android.widget.FrameLayout.LayoutParams(-1,dp(300)));
+        PhotoDrawView drawing=new PhotoDrawView(this);
+        frame.addView(drawing,new android.widget.FrameLayout.LayoutParams(-1,dp(300)));
+        new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(frame)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Apply",(dialog,which)->{
+                    try {
+                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
+                        drawing.drawOn(new Canvas(next),next.getWidth(),next.getHeight());
+                        pushPhotoUndo();
+                        if(!editedBitmap.isRecycled())editedBitmap.recycle();
+                        editedBitmap=next;
+                        saveImageProject();
+                        showImageEditorWithPreview(next);
+                    } catch(Exception e){toast("Could not apply drawing.");}
+                }).show();
+    }
+
+    private class PhotoDrawView extends View {
+        private final java.util.ArrayList<java.util.ArrayList<float[]>> lines=new java.util.ArrayList<>();
+        private java.util.ArrayList<float[]> active;
+        PhotoDrawView(android.content.Context context){super(context);}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            drawOn(canvas,getWidth(),getHeight());
+        }
+        void drawOn(Canvas canvas,int width,int height){
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(Math.max(2f,width*0.006f));
+            for(java.util.ArrayList<float[]> line:lines){
+                if(line.size()<2)continue;
+                Path path=new Path();
+                path.moveTo(line.get(0)[0]*width,line.get(0)[1]*height);
+                for(int i=1;i<line.size();i++)path.lineTo(line.get(i)[0]*width,line.get(i)[1]*height);
+                canvas.drawPath(path,paint);
+            }
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent event){
+            float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
+            float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
+            if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){
+                active=new java.util.ArrayList<>();active.add(new float[]{x,y});lines.add(active);invalidate();return true;
+            }
+            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){
+                if(active!=null){active.add(new float[]{x,y});invalidate();}return true;
+            }
+            if(event.getAction()==android.view.MotionEvent.ACTION_UP){
+                if(active!=null){active.add(new float[]{x,y});active=null;invalidate();}return true;
+            }
+            return true;
+        }
     }
 
     private void addTextOverlay() {
