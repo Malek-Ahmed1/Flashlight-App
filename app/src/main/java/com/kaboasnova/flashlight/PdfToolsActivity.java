@@ -85,7 +85,10 @@ public class PdfToolsActivity extends Activity {
         rotate.setOnClickListener(v->beginSave("rotate"));
         status=new TextView(this);status.setTextColor(Color.LTGRAY);status.setGravity(Gravity.CENTER);
         root.addView(status,new LinearLayout.LayoutParams(-1,64));
-        setContentView(root);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
         refreshSelection();
     }
 
