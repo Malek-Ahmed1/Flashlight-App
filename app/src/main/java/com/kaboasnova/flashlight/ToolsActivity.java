@@ -1287,6 +1287,9 @@ public class ToolsActivity extends Activity {
                 try {
                     Bitmap loaded = loadSmallBitmap(uri);
                     runOnUiThread(() -> {
+                        clearPhotoStack(photoUndo);
+                        clearPhotoStack(photoRedo);
+                        if (editedBitmap != null && !editedBitmap.isRecycled()) editedBitmap.recycle();
                         editedBitmap = loaded;
                         saveImageProject();
                         if (currentTool.equals("image")) showImageEditorWithPreview(loaded);
@@ -1352,6 +1355,8 @@ public class ToolsActivity extends Activity {
             editedBitmap.recycle();
             editedBitmap = null;
         }
+        clearPhotoStack(photoUndo);
+        clearPhotoStack(photoRedo);
         super.onDestroy();
     }
 }
