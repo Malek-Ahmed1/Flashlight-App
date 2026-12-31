@@ -1429,7 +1429,7 @@ public class VideoStudioActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("video/mp4");
         intent.putExtra(Intent.EXTRA_TITLE, safeFileName(projectName.getText().toString()) + ".mp4");
-        startActivityForResult(intent, SAVE_VIDEO);
+        ExportAdGate.showThen(this, () -> startActivityForResult(intent, SAVE_VIDEO));
     }
 
     private void copyExportTo(Uri destination) {
