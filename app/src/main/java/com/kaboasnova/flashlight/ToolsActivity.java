@@ -1067,15 +1067,19 @@ public class ToolsActivity extends Activity {
         photoLayers.clear();
         File manifest = new File(photoLayersDirectory(), "layers.json");
         if (!manifest.exists()) return;
-        try (FileInputStream in = new FileInputStream(manifest)) {
-            byte[] bytes = new byte[(int) manifest.length()];
-            int count = in.read(bytes);
-            JSONArray array = new JSONArray(new String(bytes, 0, Math.max(0, count), "UTF-8"));
+        try (FileInputStream in = new FileInputStream(manifest);
+             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            JSONArray array = new JSONArray(new String(bytes.toByteArray(), "UTF-8"));
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.optJSONObject(i);
                 if (item == null) continue;
                 PhotoLayer layer = new PhotoLayer();
                 layer.fileName = item.optString("file");
+                if (layer.fileName == null || layer.fileName.trim().isEmpty()
+                        || !layer.fileName.equals(new File(layer.fileName).getName())) continue;
                 layer.name = item.optString("name", "Image layer");
                 layer.opacity = (float) item.optDouble("opacity", 0.75);
                 layer.scale = (float) item.optDouble("scale", 0.70);
@@ -1107,8 +1111,15 @@ public class ToolsActivity extends Activity {
                 out.write(array.toString().getBytes("UTF-8"));
                 out.flush();
             }
-            if (target.exists()) target.delete();
-            if (!temp.renameTo(target)) throw new Exception("Could not save layer project");
+            File backup = new File(photoLayersDirectory(), "layers.bak");
+            if (backup.exists() && !backup.delete()) throw new Exception("Could not clear old layer backup");
+            boolean hadPrevious = target.exists();
+            if (hadPrevious && !target.renameTo(backup)) throw new Exception("Could not protect previous layer project");
+            if (!temp.renameTo(target)) {
+                if (hadPrevious) backup.renameTo(target);
+                throw new Exception("Could not replace layer project");
+            }
+            if (backup.exists()) backup.delete();
         } catch (Exception e) { toast("Could not save image layers."); }
     }
 
