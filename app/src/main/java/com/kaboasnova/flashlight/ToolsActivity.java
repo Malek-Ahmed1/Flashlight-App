@@ -1148,15 +1148,20 @@ public class ToolsActivity extends Activity {
     }
 
     private void saveEditedImage(Uri destination, boolean png) {
+        if (editedBitmap == null || editedBitmap.isRecycled()) { toast("Choose an image first."); return; }
+        final Bitmap snapshot=editedBitmap.copy(Bitmap.Config.ARGB_8888,false);
+        if(snapshot==null){toast("Could not prepare image export.");return;}
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(destination)) {
-                if (out == null || editedBitmap == null) throw new Exception("Cannot save image.");
-                editedBitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, png ? 100 : 92, out);
+                if (out == null) throw new Exception("Cannot save image.");
+                snapshot.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, png ? 100 : 92, out);
                 runOnUiThread(() -> toast(png ? "PNG image saved." : "JPEG image saved."));
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Could not save image."));
+            } finally {
+                if(!snapshot.isRecycled()) snapshot.recycle();
             }
-        }).start();
+        },"photo-image-export").start();
     }
 
     // ---------------- Video editor ----------------
