@@ -28,6 +28,7 @@ public class PdfToolsActivity extends Activity {
     private TextView selectionLabel;
     private TextView status;
     private EditText pageRange;
+    private EditText pageOrder;
     private String pendingOperation="merge";
 
     @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LanguageManager.wrap(base));}
@@ -69,6 +70,16 @@ public class PdfToolsActivity extends Activity {
         Button split=button("Extract page range");
         root.addView(split,new LinearLayout.LayoutParams(-1,54));
         split.setOnClickListener(v->beginSave("split"));
+        TextView reorderTitle=new TextView(this);
+        reorderTitle.setText("Reorder all pages (example: 3,1,2,4)");
+        reorderTitle.setTextColor(Color.rgb(115,177,255));reorderTitle.setPadding(0,14,0,6);
+        root.addView(reorderTitle,new LinearLayout.LayoutParams(-1,-2));
+        pageOrder=new EditText(this);pageOrder.setSingleLine(true);pageOrder.setTextColor(Color.WHITE);
+        pageOrder.setHintTextColor(Color.GRAY);pageOrder.setHint("3,1,2,4");
+        root.addView(pageOrder,new LinearLayout.LayoutParams(-1,54));
+        Button reorder=button("Reorder pages and export");
+        root.addView(reorder,new LinearLayout.LayoutParams(-1,54));
+        reorder.setOnClickListener(v->beginSave("reorder"));
         status=new TextView(this);status.setTextColor(Color.LTGRAY);status.setGravity(Gravity.CENTER);
         root.addView(status,new LinearLayout.LayoutParams(-1,64));
         setContentView(root);
@@ -95,6 +106,11 @@ public class PdfToolsActivity extends Activity {
             String range=pageRange.getText().toString().trim();
             if(!range.matches("\\d+\\s*-\\s*\\d+")){toast("Enter a page range such as 2-5.");return;}
         }
+        if("reorder".equals(operation)){
+            if(selected.size()!=1){toast("Select exactly one PDF to reorder.");return;}
+            String order=pageOrder.getText().toString().trim();
+            if(order.isEmpty()||!order.matches("[0-9,\\s]+")){toast("Enter page order such as 3,1,2,4.");return;}
+        }
         pendingOperation=operation;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/pdf");
@@ -115,9 +131,10 @@ public class PdfToolsActivity extends Activity {
             Uri destination=data.getData();
             String operation=pendingOperation;
             String range=pageRange.getText().toString().trim();
+            String order=pageOrder.getText().toString().trim();
             ArrayList<Uri> inputs=new ArrayList<>(selected);
             status.setText("Processing PDF files...");
-            new Thread(()->process(destination,operation,range,inputs),"pdf-organizer").start();
+            new Thread(()->process(destination,operation,range,order,inputs),"pdf-organizer").start();
         }
     }
 
@@ -136,7 +153,7 @@ public class PdfToolsActivity extends Activity {
         return file;
     }
 
-    private void process(Uri destination,String operation,String rangeText,ArrayList<Uri> inputs){
+    private void process(Uri destination,String operation,String rangeText,String orderText,ArrayList<Uri> inputs){
         ArrayList<File> tempFiles=new ArrayList<>();
         try(OutputStream out=getContentResolver().openOutputStream(destination)){
             if(out==null)throw new Exception("Cannot open destination");
@@ -146,7 +163,7 @@ public class PdfToolsActivity extends Activity {
                 for(File file:tempFiles)merger.addSource(file);
                 merger.setDestinationStream(out);
                 merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly());
-            }else{
+            }else if("split".equals(operation)){
                 String[] parts=rangeText.split("-");
                 int first=Integer.parseInt(parts[0].trim());
                 int last=Integer.parseInt(parts[1].trim());
@@ -154,6 +171,18 @@ public class PdfToolsActivity extends Activity {
                     if(first<1||last<first||last>source.getNumberOfPages())throw new Exception("Page range is outside this PDF.");
                     for(int i=first-1;i<last;i++)extracted.importPage(source.getPage(i));
                     extracted.save(out);
+                }
+            }else{
+                try(PDDocument source=PDDocument.load(tempFiles.get(0));PDDocument reordered=new PDDocument()){
+                    String[] numbers=orderText.split(",");
+                    if(numbers.length!=source.getNumberOfPages())throw new Exception("Enter every page number exactly once.");
+                    java.util.HashSet<Integer> used=new java.util.HashSet<>();
+                    for(String raw:numbers){
+                        int number=Integer.parseInt(raw.trim());
+                        if(number<1||number>source.getNumberOfPages()||!used.add(number))throw new Exception("Page order must contain each page once.");
+                        reordered.importPage(source.getPage(number-1));
+                    }
+                    reordered.save(out);
                 }
             }
             runOnUiThread(()->{status.setText("PDF saved successfully.");toast("PDF operation completed.");});
