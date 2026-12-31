@@ -15,6 +15,12 @@ import android.widget.Toast;
 import org.xmlpull.v1.XmlPullParser;
 import android.util.Xml;
 import java.io.InputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -23,6 +29,7 @@ import java.util.zip.ZipOutputStream;
 public class DocxReaderActivity extends Activity {
     private EditText content;
     private static final int SAVE_DOCX=91;
+    private File sourceDocxFile;
 
     @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
 
@@ -37,7 +44,7 @@ public class DocxReaderActivity extends Activity {
         title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(title,new LinearLayout.LayoutParams(-1,48));
         TextView warning=new TextView(this);
-        warning.setText(LanguageManager.t(this, "Text-only editing: saving creates a clean DOCX copy. Original formatting, tables and images are not preserved."));
+        warning.setText(LanguageManager.t(this, "Text edits keep the original document package, tables and images. Inline formatting may change within edited paragraphs."));
         warning.setTextColor(Color.rgb(255,190,120)); warning.setTextSize(12);
         root.addView(warning,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);
@@ -57,13 +64,19 @@ public class DocxReaderActivity extends Activity {
             startActivityForResult(intent,SAVE_DOCX);
         });
         setContentView(root);
-        try { content.setText(readDocx(getIntent().getData())); }
-        catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Could not read this DOCX file."),Toast.LENGTH_LONG).show(); finish(); }
+        try {
+            sourceDocxFile=new File(getCacheDir(),"docx-source-"+System.currentTimeMillis()+".docx");
+            try(InputStream in=getContentResolver().openInputStream(getIntent().getData()); FileOutputStream out=new FileOutputStream(sourceDocxFile)){
+                if(in==null) throw new Exception("Cannot open DOCX");
+                byte[] buffer=new byte[8192]; int n; while((n=in.read(buffer))!=-1) out.write(buffer,0,n);
+            }
+            content.setText(readDocx(sourceDocxFile));
+        } catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Could not read this DOCX file."),Toast.LENGTH_LONG).show(); finish(); }
     }
 
-    private String readDocx(Uri uri) throws Exception {
+    private String readDocx(File file) throws Exception {
         StringBuilder result=new StringBuilder();
-        try(InputStream raw=getContentResolver().openInputStream(uri);
+        try(InputStream raw=new FileInputStream(file);
             ZipInputStream zip=new ZipInputStream(raw)) {
             ZipEntry entry; boolean found=false;
             while((entry=zip.getNextEntry())!=null) {
