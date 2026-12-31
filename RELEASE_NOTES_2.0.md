@@ -1,7 +1,7 @@
 # Kaboas Nova 2.0
 
 ## Creative studios
-- Photo Studio: crop presets (square, 16:9, 4:3, 9:16), custom resize, rotate, mirror/flip, brightness, contrast, grayscale, sepia, color boost, text and freehand signature overlays, undo/redo history, PNG and JPEG export.
+- Photo Studio: crop presets (square, 16:9, 4:3, 9:16), custom resize, rotate, mirror/flip, brightness, contrast, grayscale, sepia, color boost, text, freehand signature and adjustable image-layer blending, undo/redo history, PNG and JPEG export.
 - Video Studio: multi-clip timeline, clip trimming and ordering, background audio, timed text and image overlays, per-clip rotation/muting, composite overlay-frame preview, MP4 export.
 
 ## Books and documents
