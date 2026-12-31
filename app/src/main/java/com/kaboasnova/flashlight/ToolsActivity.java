@@ -116,7 +116,7 @@ public class ToolsActivity extends Activity {
 
     private TextView text(String value, int size, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(value);
+        t.setText(LanguageManager.t(this, value));
         t.setTextSize(size);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -126,7 +126,7 @@ public class ToolsActivity extends Activity {
 
     private Button button(String value, boolean primary) {
         Button b = new Button(this);
-        b.setText(value);
+        b.setText(LanguageManager.t(this, value));
         b.setTextSize(14);
         b.setAllCaps(false);
         b.setTextColor(WHITE);
@@ -138,7 +138,7 @@ public class ToolsActivity extends Activity {
 
     private EditText field(String hint, boolean multiline) {
         EditText e = new EditText(this);
-        e.setHint(hint);
+        e.setHint(LanguageManager.t(this, hint));
         e.setHintTextColor(MUTED);
         e.setTextColor(WHITE);
         e.setTextSize(16);
@@ -222,7 +222,7 @@ public class ToolsActivity extends Activity {
         Button b = new Button(this);
         b.setAllCaps(false);
         b.setGravity(Gravity.CENTER);
-        b.setText(title + "\n" + desc);
+        b.setText(LanguageManager.t(this, title) + "\n" + LanguageManager.t(this, desc));
         b.setTextSize(14);
         b.setTextColor(WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
