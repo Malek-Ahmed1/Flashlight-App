@@ -255,18 +255,21 @@ public class ToolsActivity extends Activity {
                 "Weather", "Live city forecast", () -> showWeather());
         addToolRow("Audio Recorder", "Record & replay privately", () -> {
             startActivity(new Intent(this, AudioRecorderActivity.class));
-        }, "Screen Recorder", "Capture your screen", () -> {
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("Screen Recorder")
-                    .setMessage("Use the screen recording control on the app's main screen to start or stop a capture.")
-                    .setPositiveButton("OK", null).show();
-        });
+        }, "Screen & Voice", "Screen and voice capture", () -> openMainPage(1));
+        addToolRow("Compass & Qibla", "Direction to the Kaaba", () -> openMainPage(3),
+                "Voice Effects", "Change recorded voice", () -> openMainPage(2));
 
         addLabel("APP SETTINGS");
         addButton("Language  •  English / العربية", false, () -> showSettings());
         TextView foot = text("Your notes and events stay on this device. Weather requires internet.", 12, MUTED, false);
         foot.setPadding(0, dp(8), 0, 0);
         body.addView(foot, lp(-1, 46));
+    }
+
+    private void openMainPage(int page) {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.putExtra("open_page", page);
+        startActivity(intent);
     }
 
     // ---------------- App settings ----------------
