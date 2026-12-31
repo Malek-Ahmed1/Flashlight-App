@@ -372,71 +372,139 @@ public class ToolsActivity extends Activity {
 
     // ---------------- Notes ----------------
 
+    private JSONArray loadNotes() {
+        try {
+            return new JSONArray(getSharedPreferences(prefsName, MODE_PRIVATE).getString("notes_v2", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    private void storeNotes(JSONArray notes) {
+        getSharedPreferences(prefsName, MODE_PRIVATE).edit().putString("notes_v2", notes.toString()).apply();
+    }
+
     private void showNotes() {
         currentTool = "notes";
-        startPage("Notes");
-        addLabel("Your note is saved automatically on this phone.");
-        EditText note = field("Write your notes here...", true);
-        note.setText(getSharedPreferences(prefsName, MODE_PRIVATE).getString("main_note", ""));
-        body.addView(note, lp(-1, 260));
-        TextView saved = text("Auto-save is on", 12, MINT, false);
-        body.addView(saved, lp(-1, 38));
-        note.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                getSharedPreferences(prefsName, MODE_PRIVATE).edit().putString("main_note", s.toString()).apply();
-                saved.setText("Saved • " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+        startPage("My Notes");
+        EditText search = field("Search notes...", false);
+        body.addView(search, lp(-1, 52));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        body.addView(list, lp(-1, -2));
+        Runnable refresh = () -> {
+            list.removeAllViews();
+            JSONArray notes = loadNotes();
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            for (int i = notes.length() - 1; i >= 0; i--) {
+                JSONObject note = notes.optJSONObject(i);
+                if (note == null) continue;
+                String title = note.optString("title", "Untitled");
+                String content = note.optString("body", "");
+                if (!query.isEmpty() && !(title + " " + content).toLowerCase(Locale.ROOT).contains(query)) continue;
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(14), dp(10), dp(14), dp(10));
+                card.setBackground(shape(PANEL, 16));
+                TextView heading = text(title.isEmpty() ? "Untitled" : title, 16, WHITE, true);
+                TextView preview = text(content.replace('\n', ' ').trim(), 12, MUTED, false);
+                preview.setMaxLines(2);
+                card.addView(heading, lp(-1, 28));
+                card.addView(preview, lp(-1, 38));
+                list.addView(card, lp(-1, -2));
+                gap(8);
+                String id = note.optString("id", "");
+                card.setOnClickListener(v -> editNote(id));
             }
+            if (list.getChildCount() == 0) {
+                TextView empty = text(query.isEmpty() ? "No notes yet. Create your first note." : "No matching notes.", 14, MUTED, false);
+                list.addView(empty, lp(-1, 70));
+            }
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) { refresh.run(); }
             public void afterTextChanged(android.text.Editable e) {}
         });
-        addButton("Clear note", false, () -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Clear note?")
-                .setMessage("This will erase the saved note on this phone.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear", (d, w) -> note.setText(""))
-                .show());
+        addButton("＋ New note", true, () -> {
+            String id = String.valueOf(System.currentTimeMillis());
+            JSONObject note = new JSONObject();
+            try {
+                note.put("id", id);
+                note.put("title", "");
+                note.put("body", "");
+                note.put("updated", System.currentTimeMillis());
+                JSONArray notes = loadNotes();
+                notes.put(note);
+                storeNotes(notes);
+            } catch (Exception ignored) {}
+            editNote(id);
+        });
+        refresh.run();
     }
 
-    // ---------------- Calendar ----------------
+    private JSONObject findNote(String id) {
+        JSONArray notes = loadNotes();
+        for (int i = 0; i < notes.length(); i++) {
+            JSONObject note = notes.optJSONObject(i);
+            if (note != null && id.equals(note.optString("id"))) return note;
+        }
+        return null;
+    }
 
-    private void showCalendar() {
-        currentTool = "calendar";
-        startPage("Calendar & Events");
-        final Calendar selected = Calendar.getInstance();
-        TextView dateText = text("", 18, WHITE, true);
-        updateDateLabel(dateText, selected);
-        body.addView(dateText, lp(-1, 54));
-        addButton("Choose date", true, () -> {
-            DatePickerDialog picker = new DatePickerDialog(this,
-                    (view, year, month, day) -> {
-                        selected.set(year, month, day, 9, 0, 0);
-                        selected.set(Calendar.MILLISECOND, 0);
-                        updateDateLabel(dateText, selected);
-                    },
-                    selected.get(Calendar.YEAR), selected.get(Calendar.MONTH),
-                    selected.get(Calendar.DAY_OF_MONTH));
-            picker.show();
-        });
-        addLabel("Event title");
-        EditText title = field("e.g. Study session", false);
+    private void editNote(String id) {
+        currentTool = "note-editor";
+        JSONObject saved = findNote(id);
+        if (saved == null) { showNotes(); return; }
+        startPage("Edit Note");
+        EditText title = field("Title", false);
+        title.setText(saved.optString("title", ""));
         body.addView(title, lp(-1, 54));
-        gap(12);
-        addButton("Add event to phone calendar", true, () -> {
-            long begin = selected.getTimeInMillis();
-            Intent intent = new Intent(Intent.ACTION_INSERT);
-            intent.setData(CalendarContract.Events.CONTENT_URI);
-            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin);
-            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 60L * 60L * 1000L);
-            intent.putExtra(CalendarContract.Events.TITLE,
-                    title.getText().toString().trim().isEmpty() ? "Kaboas Nova event" : title.getText().toString().trim());
-            try { startActivity(intent); }
-            catch (Exception e) { toast("No calendar app was found."); }
-        });
-        addLabel("Events are created in the calendar app installed on your phone.");
-    }
-
-    private void updateDateLabel(TextView view, Calendar c) {
-        view.setText(new SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(c.getTime()));
+        gap(8);
+        EditText content = field("Write anything...", true);
+        content.setGravity(Gravity.TOP | Gravity.START);
+        content.setText(saved.optString("body", ""));
+        body.addView(content, lp(-1, 360));
+        TextView status = text("Saved automatically on this phone", 12, MINT, false);
+        body.addView(status, lp(-1, 34));
+        Runnable save = () -> {
+            JSONArray notes = loadNotes();
+            for (int i = 0; i < notes.length(); i++) {
+                JSONObject n = notes.optJSONObject(i);
+                if (n != null && id.equals(n.optString("id"))) {
+                    try {
+                        n.put("title", title.getText().toString().trim());
+                        n.put("body", content.getText().toString());
+                        n.put("updated", System.currentTimeMillis());
+                        storeNotes(notes);
+                        status.setText("All changes saved • " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+                    } catch (Exception ignored) {}
+                    break;
+                }
+            }
+        };
+        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) { save.run(); }
+            public void afterTextChanged(android.text.Editable e) {}
+        };
+        title.addTextChangedListener(watcher);
+        content.addTextChangedListener(watcher);
+        addButton("Delete note", false, () -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Delete this note?")
+                .setMessage("This note will be deleted from Kaboas Nova.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    JSONArray notes = loadNotes();
+                    JSONArray kept = new JSONArray();
+                    for (int i = 0; i < notes.length(); i++) {
+                        JSONObject n = notes.optJSONObject(i);
+                        if (n != null && !id.equals(n.optString("id"))) kept.put(n);
+                    }
+                    storeNotes(kept);
+                    showNotes();
+                }).show());
+        addButton("Back to all notes", true, () -> { save.run(); showNotes(); });
     }
 
     // ---------------- Weather ----------------
