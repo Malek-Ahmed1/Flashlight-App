@@ -80,6 +80,9 @@ public class PdfToolsActivity extends Activity {
         Button reorder=button("Reorder pages and export");
         root.addView(reorder,new LinearLayout.LayoutParams(-1,54));
         reorder.setOnClickListener(v->beginSave("reorder"));
+        Button rotate=button("Rotate selected PDF pages 90°");
+        root.addView(rotate,new LinearLayout.LayoutParams(-1,54));
+        rotate.setOnClickListener(v->beginSave("rotate"));
         status=new TextView(this);status.setTextColor(Color.LTGRAY);status.setGravity(Gravity.CENTER);
         root.addView(status,new LinearLayout.LayoutParams(-1,64));
         setContentView(root);
@@ -111,10 +114,11 @@ public class PdfToolsActivity extends Activity {
             String order=pageOrder.getText().toString().trim();
             if(order.isEmpty()||!order.matches("[0-9,\\s]+")){toast("Enter page order such as 3,1,2,4.");return;}
         }
+        if("rotate".equals(operation)&&selected.size()!=1){toast("Select exactly one PDF to rotate.");return;}
         pendingOperation=operation;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/pdf");
-        String outputName="merge".equals(operation)?"KaboasNova-Merged.pdf":"reorder".equals(operation)?"KaboasNova-Reordered.pdf":"KaboasNova-Extracted.pdf";
+        String outputName="merge".equals(operation)?"KaboasNova-Merged.pdf":"reorder".equals(operation)?"KaboasNova-Reordered.pdf":"rotate".equals(operation)?"KaboasNova-Rotated.pdf":"KaboasNova-Extracted.pdf";
         save.putExtra(Intent.EXTRA_TITLE,outputName);
         startActivityForResult(save,SAVE_PDF);
     }
@@ -172,6 +176,14 @@ public class PdfToolsActivity extends Activity {
                     if(first<1||last<first||last>source.getNumberOfPages())throw new Exception("Page range is outside this PDF.");
                     for(int i=first-1;i<last;i++)extracted.importPage(source.getPage(i));
                     extracted.save(out);
+                }
+            }else if("rotate".equals(operation)){
+                try(PDDocument document=PDDocument.load(tempFiles.get(0))){
+                    for(int i=0;i<document.getNumberOfPages();i++){
+                        com.tom_roush.pdfbox.pdmodel.PDPage page=document.getPage(i);
+                        page.setRotation((page.getRotation()+90)%360);
+                    }
+                    document.save(out);
                 }
             }else{
                 try(PDDocument source=PDDocument.load(tempFiles.get(0));PDDocument reordered=new PDDocument()){
