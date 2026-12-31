@@ -1,0 +1,780 @@
+package com.kaboasnova.flashlight;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.MediaController;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.VideoView;
+import android.widget.Toast;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.EditedMediaItemSequence;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.Transformer;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
+
+@UnstableApi
+public class VideoStudioActivity extends Activity {
+    private static final int PICK_VIDEO = 2101;
+    private static final int PICK_AUDIO = 2102;
+    private static final int SAVE_VIDEO = 2103;
+    private static final int BG = Color.rgb(9, 15, 28);
+    private static final int CARD = Color.rgb(20, 31, 50);
+    private static final int CARD_LIGHT = Color.rgb(31, 47, 71);
+    private static final int BLUE = Color.rgb(76, 174, 255);
+    private static final int TEAL = Color.rgb(56, 207, 178);
+    private static final int WHITE = Color.rgb(241, 247, 255);
+    private static final int MUTED = Color.rgb(159, 178, 202);
+
+    private final ArrayList<VideoClip> clips = new ArrayList<>();
+    private LinearLayout content;
+    private LinearLayout clipRows;
+    private LinearLayout trackBlocks;
+    private VideoView preview;
+    private EditText projectName;
+    private TextView timelineSummary;
+    private TextView audioLabel;
+    private TextView exportStatus;
+    private Uri backgroundAudioUri;
+    private String backgroundAudioName = "";
+    private File exportedVideo;
+    private Transformer transformer;
+    private boolean exporting;
+
+    private static class VideoClip {
+        String uri;
+        String name;
+        long durationMs;
+        long startMs;
+        long endMs;
+
+        JSONObject toJson() throws Exception {
+            JSONObject item = new JSONObject();
+            item.put("uri", uri);
+            item.put("name", name);
+            item.put("duration", durationMs);
+            item.put("start", startMs);
+            item.put("end", endMs);
+            return item;
+        }
+    }
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LanguageManager.wrap(newBase));
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        buildInterface();
+        restoreLastSession();
+    }
+
+    private void buildInterface() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(12), dp(16), dp(28));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        setContentView(scroll);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = label("‹", 34, WHITE, true);
+        back.setGravity(Gravity.CENTER);
+        top.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        back.setOnClickListener(v -> finish());
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        titleBox.addView(label("VIDEO STUDIO", 19, WHITE, true));
+        titleBox.addView(label("Edit • Arrange • Mix • Export", 12, MUTED, false));
+        top.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(top, full(52));
+        gap(10);
+
+        section("PROJECT");
+        projectName = new EditText(this);
+        projectName.setSingleLine(true);
+        projectName.setText("Untitled Project");
+        projectName.setTextColor(WHITE);
+        projectName.setHintTextColor(MUTED);
+        projectName.setHint("Project name");
+        projectName.setTextSize(15);
+        projectName.setPadding(dp(14), 0, dp(14), 0);
+        projectName.setBackground(round(CARD_LIGHT, 12));
+        content.addView(projectName, full(52));
+        gap(8);
+        LinearLayout projectActions = horizontal();
+        projectActions.addView(action("Save Project", true, this::saveNamedProject), weight(1, 48));
+        projectActions.addView(action("Open Project", false, this::showSavedProjects), weight(1, 48));
+        projectActions.addView(action("New", false, this::newProject), weight(1, 48));
+        content.addView(projectActions, full(48));
+        gap(16);
+
+        section("PREVIEW");
+        preview = new VideoView(this);
+        preview.setBackground(round(Color.BLACK, 16));
+        MediaController controller = new MediaController(this);
+        controller.setAnchorView(preview);
+        preview.setMediaController(controller);
+        content.addView(preview, full(220));
+        gap(8);
+        TextView previewHint = label("Tap a clip in the timeline to preview it here.", 12, MUTED, false);
+        content.addView(previewHint, full(-2));
+        gap(16);
+
+        section("TIMELINE");
+        TextView trackTitle = label("VIDEO TRACK", 12, TEAL, true);
+        content.addView(trackTitle, full(26));
+        HorizontalScrollView trackScroll = new HorizontalScrollView(this);
+        trackScroll.setHorizontalScrollBarEnabled(false);
+        trackBlocks = new LinearLayout(this);
+        trackBlocks.setOrientation(LinearLayout.HORIZONTAL);
+        trackBlocks.setPadding(0, dp(4), 0, dp(8));
+        trackScroll.addView(trackBlocks, new HorizontalScrollView.LayoutParams(-2, dp(76)));
+        content.addView(trackScroll, full(82));
+        timelineSummary = label("0 clips • 00:00 total", 12, MUTED, false);
+        content.addView(timelineSummary, full(24));
+        clipRows = new LinearLayout(this);
+        clipRows.setOrientation(LinearLayout.VERTICAL);
+        content.addView(clipRows, full(-2));
+        gap(8);
+        content.addView(action("+ Add Video Clips", true, this::pickVideos), full(50));
+        gap(16);
+
+        section("AUDIO TRACK");
+        audioLabel = label("No background music added.", 13, MUTED, false);
+        content.addView(audioLabel, full(30));
+        LinearLayout audioActions = horizontal();
+        audioActions.addView(action("＋ Add Music", false, this::pickAudio), weight(1, 48));
+        audioActions.addView(action("Remove Music", false, this::removeAudio), weight(1, 48));
+        content.addView(audioActions, full(48));
+        gap(18);
+
+        section("EXPORT");
+        TextView exportHint = label("Combine the clips in timeline order. Background music is mixed as a separate audio track.", 12, MUTED, false);
+        content.addView(exportHint, full(-2));
+        gap(8);
+        content.addView(action("Export Timeline to MP4", true, this::exportTimeline), full(54));
+        exportStatus = label("Ready. Add at least one video clip.", 13, MUTED, false);
+        exportStatus.setPadding(0, dp(8), 0, dp(8));
+        content.addView(exportStatus, full(-2));
+        renderTimeline();
+    }
+
+    private void pickVideos() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("video/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, PICK_VIDEO);
+    }
+
+    private void pickAudio() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("audio/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, PICK_AUDIO);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) return;
+
+        if (requestCode == PICK_VIDEO) {
+            int added = 0;
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                    Uri uri = data.getClipData().getItemAt(i).getUri();
+                    if (addVideoClip(uri)) added++;
+                }
+            } else if (data.getData() != null && addVideoClip(data.getData())) {
+                added++;
+            }
+            if (added > 0) {
+                renderTimeline();
+                saveSession();
+                setStatus(added + " clip(s) added to the timeline.");
+            }
+        } else if (requestCode == PICK_AUDIO && data.getData() != null) {
+            backgroundAudioUri = data.getData();
+            keepReadPermission(data, backgroundAudioUri);
+            backgroundAudioName = displayName(backgroundAudioUri);
+            audioLabel.setText("Background music: " + backgroundAudioName);
+            saveSession();
+            setStatus("Background music added.");
+        } else if (requestCode == SAVE_VIDEO && data.getData() != null) {
+            copyExportTo(data.getData());
+        }
+    }
+
+    private boolean addVideoClip(Uri uri) {
+        if (uri == null) return false;
+        keepReadPermission(getIntentWithUri(uri), uri);
+        VideoClip clip = new VideoClip();
+        clip.uri = uri.toString();
+        clip.name = displayName(uri);
+        clip.durationMs = readDuration(uri);
+        clip.startMs = 0;
+        clip.endMs = clip.durationMs;
+        clips.add(clip);
+        previewClip(clips.size() - 1);
+        return true;
+    }
+
+    private Intent getIntentWithUri(Uri uri) {
+        Intent grant = new Intent();
+        grant.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        return grant;
+    }
+
+    private void keepReadPermission(Intent data, Uri uri) {
+        try {
+            int flags = data == null ? Intent.FLAG_GRANT_READ_URI_PERMISSION : data.getFlags();
+            getContentResolver().takePersistableUriPermission(uri, flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        } catch (Exception ignored) {
+            // Some document providers do not expose persistable permissions.
+        }
+    }
+
+    private long readDuration(Uri uri) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, uri);
+            String value = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return value == null ? 0 : Long.parseLong(value);
+        } catch (Exception ignored) {
+            return 0;
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    private String displayName(Uri uri) {
+        String name = uri.getLastPathSegment();
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) {}
+        if (name == null || name.trim().isEmpty()) name = "Media clip";
+        return name;
+    }
+
+    private void previewClip(int index) {
+        if (index < 0 || index >= clips.size() || preview == null) return;
+        try {
+            Uri uri = Uri.parse(clips.get(index).uri);
+            preview.setVideoURI(uri);
+            preview.setOnPreparedListener(mp -> preview.seekTo(1));
+            setStatus("Previewing clip " + (index + 1) + ".");
+        } catch (Exception e) {
+            setStatus("Could not preview this clip.");
+        }
+    }
+
+    private void renderTimeline() {
+        if (trackBlocks == null || clipRows == null) return;
+        trackBlocks.removeAllViews();
+        clipRows.removeAllViews();
+
+        long total = 0;
+        for (int i = 0; i < clips.size(); i++) {
+            final int position = i;
+            VideoClip clip = clips.get(i);
+            long length = clip.endMs > clip.startMs ? clip.endMs - clip.startMs : clip.durationMs;
+            if (length > 0) total += length;
+
+            TextView block = label((i + 1) + "\n" + shortTime(length), 12, WHITE, true);
+            block.setGravity(Gravity.CENTER);
+            block.setBackground(round(i % 2 == 0 ? CARD_LIGHT : Color.rgb(42, 67, 94), 10));
+            LinearLayout.LayoutParams blockParams = new LinearLayout.LayoutParams(dp(112), dp(62));
+            blockParams.setMargins(0, 0, dp(6), 0);
+            trackBlocks.addView(block, blockParams);
+            block.setOnClickListener(v -> previewClip(position));
+
+            LinearLayout row = verticalCard();
+            LinearLayout heading = horizontal();
+            LinearLayout nameBox = new LinearLayout(this);
+            nameBox.setOrientation(LinearLayout.VERTICAL);
+            nameBox.addView(label("CLIP " + (i + 1), 10, TEAL, true));
+            TextView name = label(clip.name, 13, WHITE, true);
+            name.setMaxLines(1);
+            nameBox.addView(name, full(24));
+            String durationText = clip.durationMs > 0
+                    ? shortTime(clip.startMs) + " → " + shortTime(clip.endMs) + "  •  " + shortTime(length)
+                    : "Duration unavailable — full clip";
+            nameBox.addView(label(durationText, 11, MUTED, false));
+            heading.addView(nameBox, new LinearLayout.LayoutParams(0, -2, 1));
+            heading.addView(action("Preview", false, () -> previewClip(position)), new LinearLayout.LayoutParams(dp(82), dp(40)));
+            row.addView(heading, full(-2));
+
+            LinearLayout controls = horizontal();
+            controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
+            controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
+            controls.addView(action("↓", false, () -> moveClip(position, 1)), weight(1, 40));
+            controls.addView(action("Delete", false, () -> removeClip(position)), weight(1, 40));
+            row.addView(controls, full(40));
+            LinearLayout.LayoutParams rowParams = full(-2);
+            rowParams.bottomMargin = dp(8);
+            clipRows.addView(row, rowParams);
+        }
+
+        timelineSummary.setText(clips.size() + " clips  •  " + shortTime(total) + " total");
+        if (clips.isEmpty()) {
+            TextView empty = label("Your timeline is empty. Add one or more video clips to begin.", 12, MUTED, false);
+            empty.setPadding(dp(10), dp(8), dp(10), dp(8));
+            clipRows.addView(empty, full(-2));
+        }
+    }
+
+    private void trimClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        VideoClip clip = clips.get(index);
+        if (clip.durationMs <= 0) {
+            toast("The duration of this clip could not be read, so trim controls are unavailable.");
+            return;
+        }
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText start = numberField(String.format(Locale.US, "%.2f", clip.startMs / 1000.0));
+        EditText end = numberField(String.format(Locale.US, "%.2f", clip.endMs / 1000.0));
+        form.addView(label("Start time (seconds)", 12, MUTED, true));
+        form.addView(start, full(50));
+        form.addView(label("End time (seconds)", 12, MUTED, true));
+        form.addView(end, full(50));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Trim Clip " + (index + 1))
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (dialog, which) -> {
+                    try {
+                        double a = Double.parseDouble(start.getText().toString().trim());
+                        double b = Double.parseDouble(end.getText().toString().trim());
+                        long startMs = (long) (a * 1000);
+                        long endMs = (long) (b * 1000);
+                        if (a < 0 || endMs <= startMs || endMs > clip.durationMs) throw new IllegalArgumentException();
+                        clip.startMs = startMs;
+                        clip.endMs = endMs;
+                        renderTimeline();
+                        saveSession();
+                        setStatus("Clip trim updated.");
+                    } catch (Exception e) {
+                        toast("Use a valid range within the clip duration.");
+                    }
+                }).show();
+    }
+
+    private EditText numberField(String value) {
+        EditText edit = new EditText(this);
+        edit.setSingleLine(true);
+        edit.setText(value);
+        edit.setTextColor(WHITE);
+        edit.setHintTextColor(MUTED);
+        edit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        edit.setPadding(dp(12), 0, dp(12), 0);
+        edit.setBackground(round(CARD_LIGHT, 10));
+        return edit;
+    }
+
+    private void moveClip(int index, int direction) {
+        int target = index + direction;
+        if (index < 0 || target < 0 || target >= clips.size()) return;
+        Collections.swap(clips, index, target);
+        renderTimeline();
+        saveSession();
+    }
+
+    private void removeClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        clips.remove(index);
+        renderTimeline();
+        if (clips.isEmpty()) preview.setVideoURI(null);
+        else previewClip(Math.min(index, clips.size() - 1));
+        saveSession();
+    }
+
+    private void removeAudio() {
+        backgroundAudioUri = null;
+        backgroundAudioName = "";
+        audioLabel.setText("No background music added.");
+        saveSession();
+    }
+
+    private void exportTimeline() {
+        if (exporting) {
+            toast("An export is already running.");
+            return;
+        }
+        if (clips.isEmpty()) {
+            toast("Add at least one video clip first.");
+            return;
+        }
+        try {
+            ArrayList<EditedMediaItem> videoItems = new ArrayList<>();
+            for (VideoClip clip : clips) {
+                MediaItem.Builder mediaBuilder = new MediaItem.Builder().setUri(Uri.parse(clip.uri));
+                if (clip.durationMs > 0 && clip.endMs > clip.startMs) {
+                    mediaBuilder.setClippingConfiguration(
+                            new MediaItem.ClippingConfiguration.Builder()
+                                    .setStartPositionMs(clip.startMs)
+                                    .setEndPositionMs(clip.endMs)
+                                    .build());
+                }
+                videoItems.add(new EditedMediaItem.Builder(mediaBuilder.build()).build());
+            }
+
+            EditedMediaItemSequence videoSequence =
+                    EditedMediaItemSequence.withAudioAndVideoFrom(videoItems);
+            Composition composition;
+            if (backgroundAudioUri != null) {
+                EditedMediaItem music = new EditedMediaItem.Builder(
+                        MediaItem.fromUri(backgroundAudioUri)).build();
+                EditedMediaItemSequence musicSequence =
+                        EditedMediaItemSequence.withAudioFrom(Collections.singletonList(music))
+                                .buildUpon()
+                                .setIsLooping(true)
+                                .build();
+                composition = new Composition.Builder(videoSequence, musicSequence).build();
+            } else {
+                composition = new Composition.Builder(videoSequence).build();
+            }
+
+            File folder = new File(new File(getFilesDir(), "studio-projects"), "video-edits");
+            if (!folder.exists() && !folder.mkdirs()) throw new Exception("Cannot create export folder.");
+            String safeName = safeFileName(projectName.getText().toString());
+            exportedVideo = new File(folder, safeName + "-" + System.currentTimeMillis() + ".mp4");
+            exporting = true;
+            setStatus("Exporting timeline to MP4… keep the app open.");
+            transformer = new Transformer.Builder(this)
+                    .addListener(new Transformer.Listener() {
+                        @Override
+                        public void onCompleted(Composition exportedComposition, ExportResult result) {
+                            exporting = false;
+                            setStatus("Export complete. Save the MP4 to your phone below.");
+                            content.addView(action("Save MP4 to Phone", true, VideoStudioActivity.this::chooseExportDestination),
+                                    full(52));
+                            toast("Video export completed.");
+                        }
+
+                        @Override
+                        public void onError(Composition failedComposition, ExportResult result, ExportException exception) {
+                            exporting = false;
+                            setStatus("Export failed: " + exception.getErrorCodeName());
+                            if (exportedVideo != null && exportedVideo.exists()) exportedVideo.delete();
+                            toast("Export failed. Try compatible source videos or shorter clips.");
+                        }
+                    })
+                    .build();
+            transformer.start(composition, exportedVideo.getAbsolutePath());
+        } catch (Exception e) {
+            exporting = false;
+            setStatus("Could not start export: " + e.getMessage());
+            toast("Could not create the MP4 export.");
+        }
+    }
+
+    private void chooseExportDestination() {
+        if (exportedVideo == null || !exportedVideo.exists()) {
+            toast("There is no exported video to save.");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("video/mp4");
+        intent.putExtra(Intent.EXTRA_TITLE, safeFileName(projectName.getText().toString()) + ".mp4");
+        startActivityForResult(intent, SAVE_VIDEO);
+    }
+
+    private void copyExportTo(Uri destination) {
+        new Thread(() -> {
+            try (InputStream input = new FileInputStream(exportedVideo);
+                 OutputStream output = getContentResolver().openOutputStream(destination)) {
+                if (output == null) throw new Exception("Destination unavailable.");
+                byte[] buffer = new byte[32 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                runOnUiThread(() -> toast("MP4 saved to the selected folder."));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Could not save the MP4."));
+            }
+        }).start();
+    }
+
+    private void saveNamedProject() {
+        try {
+            JSONObject data = projectJson();
+            File folder = projectsFolder();
+            if (!folder.exists() && !folder.mkdirs()) throw new Exception("Cannot create project folder.");
+            String filename = safeFileName(projectName.getText().toString()) + ".json";
+            writeJson(new File(folder, filename), data);
+            writeJson(new File(folder, "current-session.json"), data);
+            toast("Project saved.");
+        } catch (Exception e) {
+            toast("Could not save the project.");
+        }
+    }
+
+    private void saveSession() {
+        try {
+            File folder = projectsFolder();
+            if (!folder.exists() && !folder.mkdirs()) return;
+            writeJson(new File(folder, "current-session.json"), projectJson());
+        } catch (Exception ignored) {}
+    }
+
+    private JSONObject projectJson() throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("name", projectName == null ? "Untitled Project" : projectName.getText().toString());
+        root.put("audioUri", backgroundAudioUri == null ? JSONObject.NULL : backgroundAudioUri.toString());
+        root.put("audioName", backgroundAudioName);
+        JSONArray items = new JSONArray();
+        for (VideoClip clip : clips) items.put(clip.toJson());
+        root.put("clips", items);
+        root.put("updated", System.currentTimeMillis());
+        return root;
+    }
+
+    private void writeJson(File file, JSONObject json) throws Exception {
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(json.toString(2).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private void restoreLastSession() {
+        File session = new File(projectsFolder(), "current-session.json");
+        if (!session.exists()) return;
+        try (FileInputStream input = new FileInputStream(session)) {
+            byte[] bytes = new byte[(int) session.length()];
+            int offset = 0;
+            while (offset < bytes.length) {
+                int count = input.read(bytes, offset, bytes.length - offset);
+                if (count < 0) break;
+                offset += count;
+            }
+            loadProjectJson(new JSONObject(new String(bytes, 0, offset, StandardCharsets.UTF_8)));
+        } catch (Exception ignored) {}
+    }
+
+    private void showSavedProjects() {
+        File[] files = projectsFolder().listFiles((dir, name) ->
+                name.toLowerCase(Locale.ROOT).endsWith(".json") && !name.equals("current-session.json"));
+        if (files == null || files.length == 0) {
+            toast("No saved projects yet.");
+            return;
+        }
+        String[] names = new String[files.length];
+        for (int i = 0; i < files.length; i++) names[i] = files[i].getName().replace(".json", "");
+        new AlertDialog.Builder(this)
+                .setTitle("Open Project")
+                .setItems(names, (dialog, which) -> loadProjectFile(files[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void loadProjectFile(File file) {
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] bytes = new byte[(int) file.length()];
+            int offset = 0;
+            while (offset < bytes.length) {
+                int count = input.read(bytes, offset, bytes.length - offset);
+                if (count < 0) break;
+                offset += count;
+            }
+            loadProjectJson(new JSONObject(new String(bytes, 0, offset, StandardCharsets.UTF_8)));
+            saveSession();
+            toast("Project opened.");
+        } catch (Exception e) {
+            toast("Could not open this project.");
+        }
+    }
+
+    private void loadProjectJson(JSONObject root) throws Exception {
+        clips.clear();
+        projectName.setText(root.optString("name", "Untitled Project"));
+        String audio = root.optString("audioUri", "");
+        backgroundAudioUri = audio.isEmpty() || "null".equals(audio) ? null : Uri.parse(audio);
+        backgroundAudioName = root.optString("audioName", "");
+        JSONArray items = root.optJSONArray("clips");
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                VideoClip clip = new VideoClip();
+                clip.uri = item.getString("uri");
+                clip.name = item.optString("name", "Video clip");
+                clip.durationMs = item.optLong("duration", 0);
+                clip.startMs = item.optLong("start", 0);
+                clip.endMs = item.optLong("end", clip.durationMs);
+                clips.add(clip);
+            }
+        }
+        audioLabel.setText(backgroundAudioUri == null
+                ? "No background music added." : "Background music: " + backgroundAudioName);
+        renderTimeline();
+        if (!clips.isEmpty()) previewClip(0);
+    }
+
+    private void newProject() {
+        if (exporting) {
+            toast("Wait until the current export finishes.");
+            return;
+        }
+        clips.clear();
+        backgroundAudioUri = null;
+        backgroundAudioName = "";
+        projectName.setText("Untitled Project");
+        audioLabel.setText("No background music added.");
+        if (preview != null) preview.setVideoURI(null);
+        exportedVideo = null;
+        renderTimeline();
+        setStatus("New project. Add video clips to begin.");
+        saveSession();
+    }
+
+    private File projectsFolder() {
+        return new File(new File(getFilesDir(), "studio-projects"), "video-projects");
+    }
+
+    private String safeFileName(String input) {
+        String value = input == null ? "Video-Project" : input.trim();
+        value = value.replaceAll("[^a-zA-Z0-9_-]+", "-");
+        value = value.replaceAll("-+", "-");
+        if (value.isEmpty()) value = "Video-Project";
+        return value.length() > 48 ? value.substring(0, 48) : value;
+    }
+
+    private String shortTime(long millis) {
+        if (millis <= 0) return "00:00";
+        long seconds = millis / 1000;
+        return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60);
+    }
+
+    private void setStatus(String value) {
+        if (exportStatus != null) exportStatus.setText(value);
+    }
+
+    private void section(String value) {
+        TextView view = label(value, 11, BLUE, true);
+        view.setLetterSpacing(0.12f);
+        content.addView(view, full(28));
+    }
+
+    private void gap(int height) {
+        View view = new View(this);
+        content.addView(view, full(height));
+    }
+
+    private LinearLayout horizontal() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        return row;
+    }
+
+    private LinearLayout verticalCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(round(CARD, 14));
+        return card;
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    private Button action(String title, boolean primary, Runnable callback) {
+        Button button = new Button(this);
+        button.setText(title);
+        button.setAllCaps(false);
+        button.setTextSize(12);
+        button.setTextColor(WHITE);
+        button.setPadding(dp(6), 0, dp(6), 0);
+        button.setBackground(round(primary ? Color.rgb(29, 106, 169) : CARD_LIGHT, 11));
+        button.setOnClickListener(v -> callback.run());
+        return button;
+    }
+
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), Color.argb(35, 180, 210, 245));
+        return drawable;
+    }
+
+    private LinearLayout.LayoutParams full(int height) {
+        return new LinearLayout.LayoutParams(-1, height < 0 ? height : dp(height));
+    }
+
+    private LinearLayout.LayoutParams weight(int weight, int height) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(height), weight);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        return params;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        saveSession();
+    }
+
+    private void toast(String value) {
+        Toast.makeText(this, value, Toast.LENGTH_SHORT).show();
+    }
+}
