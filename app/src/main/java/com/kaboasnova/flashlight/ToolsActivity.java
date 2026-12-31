@@ -73,6 +73,8 @@ public class ToolsActivity extends Activity {
     private String currentTool = "home";
     private final String prefsName = "kaboas_nova_tools";
     private Bitmap editedBitmap;
+    private final java.util.ArrayDeque<Bitmap> photoUndo = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<Bitmap> photoRedo = new java.util.ArrayDeque<>();
     private Uri imageUri;
     private Uri videoUri;
     private File videoOutput;
@@ -871,7 +873,8 @@ public class ToolsActivity extends Activity {
             m.postRotate(90);
             Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0,
                     editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
-            editedBitmap.recycle();
+            pushPhotoUndo();
+        editedBitmap.recycle();
             editedBitmap = next;
             saveImageProject();
             preview.setImageBitmap(editedBitmap);
@@ -885,7 +888,8 @@ public class ToolsActivity extends Activity {
             cm.setSaturation(0f);
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
             canvas.drawBitmap(editedBitmap, 0, 0, paint);
-            editedBitmap.recycle();
+            pushPhotoUndo();
+        editedBitmap.recycle();
             editedBitmap = next;
         saveImageProject();
             preview.setImageBitmap(editedBitmap);
@@ -910,6 +914,8 @@ public class ToolsActivity extends Activity {
             applyPhotoMatrix(cm.getArray());
         });
         addButton("Add text overlay", true, () -> addTextOverlay());
+        addButton("Undo last edit", false, () -> undoPhotoEdit());
+        addButton("Redo edit", false, () -> redoPhotoEdit());
         addButton("Save edited image", true, () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
             Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -920,6 +926,56 @@ public class ToolsActivity extends Activity {
         });
     }
 
+    private void pushPhotoUndo() {
+        if (editedBitmap == null || editedBitmap.isRecycled()) return;
+        Bitmap snapshot = editedBitmap.copy(editedBitmap.getConfig() == null
+                ? Bitmap.Config.ARGB_8888 : editedBitmap.getConfig(), false);
+        if (snapshot == null) return;
+        photoUndo.addLast(snapshot);
+        while (photoUndo.size() > 5) {
+            Bitmap oldest = photoUndo.removeFirst();
+            if (!oldest.isRecycled()) oldest.recycle();
+        }
+        clearPhotoStack(photoRedo);
+    }
+
+    private void clearPhotoStack(java.util.ArrayDeque<Bitmap> stack) {
+        while (!stack.isEmpty()) {
+            Bitmap bitmap = stack.removeFirst();
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+    }
+
+    private void undoPhotoEdit() {
+        if (photoUndo.isEmpty() || editedBitmap == null) {
+            toast("No earlier photo edit to undo.");
+            return;
+        }
+        Bitmap previous = photoUndo.removeLast();
+        Bitmap current = editedBitmap;
+        photoRedo.addLast(current.copy(current.getConfig() == null
+                ? Bitmap.Config.ARGB_8888 : current.getConfig(), false));
+        if (!current.isRecycled()) current.recycle();
+        editedBitmap = previous;
+        saveImageProject();
+        showImageEditorWithPreview(editedBitmap);
+    }
+
+    private void redoPhotoEdit() {
+        if (photoRedo.isEmpty() || editedBitmap == null) {
+            toast("No photo edit to redo.");
+            return;
+        }
+        Bitmap next = photoRedo.removeLast();
+        Bitmap current = editedBitmap;
+        photoUndo.addLast(current.copy(current.getConfig() == null
+                ? Bitmap.Config.ARGB_8888 : current.getConfig(), false));
+        if (!current.isRecycled()) current.recycle();
+        editedBitmap = next;
+        saveImageProject();
+        showImageEditorWithPreview(editedBitmap);
+    }
+
     private void applyPhotoMatrix(float[] values) {
         if (editedBitmap == null) { toast("Choose an image first."); return; }
         Bitmap next=Bitmap.createBitmap(editedBitmap.getWidth(),editedBitmap.getHeight(),Bitmap.Config.ARGB_8888);
@@ -927,6 +983,7 @@ public class ToolsActivity extends Activity {
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(values)));
         canvas.drawBitmap(editedBitmap,0,0,paint);
+        pushPhotoUndo();
         editedBitmap.recycle(); editedBitmap=next;
         saveImageProject();
         showImageEditorWithPreview(next);
@@ -960,7 +1017,8 @@ public class ToolsActivity extends Activity {
                         } else line=new StringBuilder(test);
                     }
                     if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
-                    editedBitmap.recycle(); editedBitmap=next;
+                    pushPhotoUndo();
+        editedBitmap.recycle(); editedBitmap=next;
         saveImageProject();
                     showImageEditorWithPreview(next);
                 }).show();
@@ -972,6 +1030,7 @@ public class ToolsActivity extends Activity {
         matrix.postScale(sx, sy, editedBitmap.getWidth() / 2f, editedBitmap.getHeight() / 2f);
         if (rotation != 0) matrix.postRotate(rotation);
         Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), matrix, true);
+        pushPhotoUndo();
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
@@ -994,6 +1053,7 @@ public class ToolsActivity extends Activity {
         int left = (sourceWidth - cropWidth) / 2;
         int top = (sourceHeight - cropHeight) / 2;
         Bitmap next = Bitmap.createBitmap(editedBitmap, left, top, cropWidth, cropHeight);
+        pushPhotoUndo();
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
@@ -1015,6 +1075,7 @@ public class ToolsActivity extends Activity {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColorFilter(new ColorMatrixColorFilter(matrix));
         canvas.drawBitmap(editedBitmap, 0, 0, paint);
+        pushPhotoUndo();
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
@@ -1027,6 +1088,7 @@ public class ToolsActivity extends Activity {
         int left = (editedBitmap.getWidth() - side) / 2;
         int top = (editedBitmap.getHeight() - side) / 2;
         Bitmap next = Bitmap.createBitmap(editedBitmap, left, top, side, side);
+        pushPhotoUndo();
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
@@ -1043,6 +1105,7 @@ public class ToolsActivity extends Activity {
         });
         paint.setColorFilter(new ColorMatrixColorFilter(matrix));
         canvas.drawBitmap(editedBitmap, 0, 0, paint);
+        pushPhotoUndo();
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
