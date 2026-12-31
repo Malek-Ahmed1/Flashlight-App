@@ -168,10 +168,10 @@ public class MainActivity extends Activity {
         shell.addView(pageContainer, new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(Color.rgb(22,30,46));
-        String[] names={"Home","Record","Library","More"};
+        String[] names={"Home","Record","Library","More","Tools"};
         for(int i=0;i<names.length;i++){
             final int p=i;
-            Button n=makeButton(names[i],12);
+            Button n=makeButton(names[i],10);
             n.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(22,30,46)));
             nav.addView(n,new LinearLayout.LayoutParams(0,dp(56),1f));
             n.setOnClickListener(v->showPage(p));
@@ -209,6 +209,10 @@ public class MainActivity extends Activity {
 
     private void showPage(int p){
         currentPage=p;
+        if(p==4){
+            startActivity(new Intent(this, ToolsActivity.class));
+            return;
+        }
         if(pageContainer==null)return;
         if(p==0){
             LinearLayout c=page("FLASHLIGHT");
