@@ -52,6 +52,7 @@ public class PdfReaderActivity extends Activity {
     private ImageView pageImage;
     private FrameLayout pageFrame;
     private android.widget.HorizontalScrollView horizontalPageScroll;
+    private ScrollView pageScroll;
     private TextView pageLabel;
     private PdfRenderer.Page openedPage;
     private Bitmap currentBitmap;
@@ -108,9 +109,9 @@ public class PdfReaderActivity extends Activity {
         horizontalPageScroll=new android.widget.HorizontalScrollView(this);
         horizontalPageScroll.setFillViewport(false);
         horizontalPageScroll.addView(pageFrame,new android.widget.HorizontalScrollView.LayoutParams(-2,-2));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(horizontalPageScroll,new ScrollView.LayoutParams(-1,-2));
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        pageScroll = new ScrollView(this);
+        pageScroll.addView(horizontalPageScroll,new ScrollView.LayoutParams(-1,-2));
+        root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         prev.setOnClickListener(v -> renderPage(pageIndex-1));
         next.setOnClickListener(v -> renderPage(pageIndex+1));
@@ -165,6 +166,8 @@ public class PdfReaderActivity extends Activity {
             pageFrame.setLayoutParams(new android.widget.HorizontalScrollView.LayoutParams(width,height));
             pageIndex=index;
             annotationView.loadPage(index);
+            pageScroll.post(()->pageScroll.scrollTo(0,0));
+            horizontalPageScroll.post(()->horizontalPageScroll.scrollTo(0,0));
             pageLabel.setText((index+1)+" / "+renderer.getPageCount());
             annotationView.requestLayout();
             annotationView.invalidate();
