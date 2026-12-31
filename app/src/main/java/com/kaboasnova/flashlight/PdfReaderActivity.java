@@ -208,25 +208,29 @@ public class PdfReaderActivity extends Activity {
                 float pageHeight=crop.getHeight();
                 float pageLeft=crop.getLowerLeftX();
                 float pageBottom=crop.getLowerLeftY();
+                int rotation=((page.getRotation()%360)+360)%360;
+                float displayWidth=(rotation==90||rotation==270)?pageHeight:pageWidth;
                 try(PDPageContentStream stream=new PDPageContentStream(document,page,PDPageContentStream.AppendMode.APPEND,true,true)){
                     for(AnnotationView.Stroke stroke:pageStrokes){
                         if(stroke.points.size()<2) continue;
                         if(stroke.highlight){
                             stream.setGraphicsStateParameters(highlightState);
                             stream.setStrokingColor(255,218,45);
-                            stream.setLineWidth(Math.max(5f,stroke.widthFraction*pageWidth));
+                            stream.setLineWidth(Math.max(5f,stroke.widthFraction*displayWidth));
                         }else{
                             stream.setGraphicsStateParameters(normalState);
                             stream.setStrokingColor(225,35,45);
-                            stream.setLineWidth(Math.max(1.2f,stroke.widthFraction*pageWidth));
+                            stream.setLineWidth(Math.max(1.2f,stroke.widthFraction*displayWidth));
                         }
                         stream.setLineCapStyle(1);
                         stream.setLineJoinStyle(1);
                         PointF first=stroke.points.get(0);
-                        stream.moveTo(pageLeft+first.x*pageWidth,pageBottom+(1f-first.y)*pageHeight);
+                        PointF mapped=mapToPdf(first.x,first.y,rotation,pageLeft,pageBottom,pageWidth,pageHeight);
+                        stream.moveTo(mapped.x,mapped.y);
                         for(int p=1;p<stroke.points.size();p++){
                             PointF point=stroke.points.get(p);
-                            stream.lineTo(pageLeft+point.x*pageWidth,pageBottom+(1f-point.y)*pageHeight);
+                            mapped=mapToPdf(point.x,point.y,rotation,pageLeft,pageBottom,pageWidth,pageHeight);
+                            stream.lineTo(mapped.x,mapped.y);
                         }
                         stream.stroke();
                     }
@@ -234,6 +238,15 @@ public class PdfReaderActivity extends Activity {
             }
             document.save(output);
             output.flush();
+        }
+    }
+
+    private PointF mapToPdf(float x,float y,int rotation,float left,float bottom,float width,float height) {
+        switch(rotation) {
+            case 90: return new PointF(left+y*width,bottom+x*height);
+            case 180: return new PointF(left+(1f-x)*width,bottom+y*height);
+            case 270: return new PointF(left+(1f-y)*width,bottom+(1f-x)*height);
+            default: return new PointF(left+x*width,bottom+(1f-y)*height);
         }
     }
 
