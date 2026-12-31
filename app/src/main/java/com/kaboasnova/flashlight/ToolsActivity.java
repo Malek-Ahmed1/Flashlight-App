@@ -916,14 +916,17 @@ public class ToolsActivity extends Activity {
         addButton("Add text overlay", true, () -> addTextOverlay());
         addButton("Undo last edit", false, () -> undoPhotoEdit());
         addButton("Redo edit", false, () -> redoPhotoEdit());
-        addButton("Save edited image", true, () -> {
-            if (editedBitmap == null) { toast("Choose an image first."); return; }
-            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            save.addCategory(Intent.CATEGORY_OPENABLE);
-            save.setType("image/jpeg");
-            save.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Edited.jpg");
-            startActivityForResult(save, 1502);
-        });
+        addButton("Export as JPEG", true, () -> startImageExport(false));
+        addButton("Export as PNG", false, () -> startImageExport(true));
+    }
+
+    private void startImageExport(boolean png) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);
+        save.setType(png ? "image/png" : "image/jpeg");
+        save.putExtra(Intent.EXTRA_TITLE, png ? "KaboasNova-Edited.png" : "KaboasNova-Edited.jpg");
+        startActivityForResult(save, 1502);
     }
 
     private void pushPhotoUndo() {
@@ -1144,12 +1147,12 @@ public class ToolsActivity extends Activity {
         }
     }
 
-    private void saveEditedImage(Uri destination) {
+    private void saveEditedImage(Uri destination, boolean png) {
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(destination)) {
                 if (out == null || editedBitmap == null) throw new Exception("Cannot save image.");
-                editedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
-                runOnUiThread(() -> toast("Edited image saved."));
+                editedBitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, png ? 100 : 92, out);
+                runOnUiThread(() -> toast(png ? "PNG image saved." : "JPEG image saved."));
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Could not save image."));
             }
@@ -1299,7 +1302,7 @@ public class ToolsActivity extends Activity {
                     runOnUiThread(() -> toast("Could not load this image."));
                 }
             }).start();
-        } else if (requestCode == 1502) saveEditedImage(uri);
+        } else if (requestCode == 1502) saveEditedImage(uri, "image/png".equals(getContentResolver().getType(uri)));
         else if (requestCode == 1601) {
             videoUri = uri;
             if (videoPreview != null) {
