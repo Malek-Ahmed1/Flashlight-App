@@ -290,7 +290,7 @@ public class ToolsActivity extends Activity {
                 double value = new ExpressionParser(expression).parse();
                 if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException();
                 String out = String.format(Locale.US, "%.8f", value);
-                out = out.replaceAll("0+$", "").replaceAll("\\\\.$", "");
+                out = out.replaceAll("0+$", "").replaceAll("\\.$", "");
                 expression = out;
             } catch (Exception e) {
                 calculatorDisplay.setText("Invalid expression");
