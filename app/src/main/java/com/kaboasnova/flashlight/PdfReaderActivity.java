@@ -1,0 +1,93 @@
+package com.kaboasnova.flashlight;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.net.Uri;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+public class PdfReaderActivity extends Activity {
+    private PdfRenderer renderer;
+    private ParcelFileDescriptor descriptor;
+    private int pageIndex = 0;
+    private ImageView pageImage;
+    private TextView pageLabel;
+    private PdfRenderer.Page openedPage;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(10,16,29));
+        getWindow().setNavigationBarColor(Color.rgb(10,16,29));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(12,12,12,12);
+        root.setBackgroundColor(Color.rgb(10,16,29));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button prev = new Button(this); prev.setText("Previous");
+        Button next = new Button(this); next.setText("Next");
+        pageLabel = new TextView(this); pageLabel.setTextColor(Color.WHITE);
+        pageLabel.setGravity(Gravity.CENTER);
+        bar.addView(prev,new LinearLayout.LayoutParams(0,52,1));
+        bar.addView(pageLabel,new LinearLayout.LayoutParams(0,52,1));
+        bar.addView(next,new LinearLayout.LayoutParams(0,52,1));
+        root.addView(bar);
+        pageImage = new ImageView(this);
+        pageImage.setAdjustViewBounds(true);
+        pageImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(pageImage,new android.widget.ScrollView.LayoutParams(-1,-2));
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);
+        prev.setOnClickListener(v -> renderPage(pageIndex-1));
+        next.setOnClickListener(v -> renderPage(pageIndex+1));
+        Uri uri=getIntent().getData();
+        if(uri==null){ finish(); return; }
+        try {
+            descriptor=getContentResolver().openFileDescriptor(uri,"r");
+            if(descriptor==null) throw new Exception("Cannot open PDF");
+            renderer=new PdfRenderer(descriptor);
+            renderPage(0);
+        } catch(Exception e) {
+            Toast.makeText(this,"Unable to read this PDF.",Toast.LENGTH_LONG).show();
+            finish();
+        }
+    }
+    private void renderPage(int index) {
+        if(renderer==null || index<0 || index>=renderer.getPageCount()) return;
+        try {
+            if(openedPage!=null){openedPage.close();openedPage=null;}
+            openedPage=renderer.openPage(index);
+            int maxWidth=Math.min(getResources().getDisplayMetrics().widthPixels-32,1800);
+            float scale=(float)maxWidth/(float)openedPage.getWidth();
+            int width=Math.max(1,(int)(openedPage.getWidth()*scale));
+            int height=Math.max(1,(int)(openedPage.getHeight()*scale));
+            Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            bitmap.eraseColor(Color.WHITE);
+            openedPage.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            pageImage.setImageBitmap(bitmap);
+            pageIndex=index;
+            pageLabel.setText((index+1)+" / "+renderer.getPageCount());
+        } catch(Exception e) {
+            Toast.makeText(this,"Page could not be rendered.",Toast.LENGTH_SHORT).show();
+        }
+    }
+    @Override protected void onDestroy(){
+        if(openedPage!=null) openedPage.close();
+        if(renderer!=null) renderer.close();
+        if(descriptor!=null) try{descriptor.close();}catch(Exception ignored){}
+        super.onDestroy();
+    }
+}
