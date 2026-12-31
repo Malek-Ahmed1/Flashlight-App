@@ -507,6 +507,101 @@ public class ToolsActivity extends Activity {
         addButton("Back to all notes", true, () -> { save.run(); showNotes(); });
     }
 
+    private JSONArray loadEvents() {
+        try { return new JSONArray(getSharedPreferences(prefsName, MODE_PRIVATE).getString("events_v2", "[]")); }
+        catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void storeEvents(JSONArray events) {
+        getSharedPreferences(prefsName, MODE_PRIVATE).edit().putString("events_v2", events.toString()).apply();
+    }
+
+    private void showCalendar() {
+        currentTool = "calendar";
+        startPage("Kaboas Calendar");
+        final Calendar selected = Calendar.getInstance();
+        TextView dateText = text("", 18, WHITE, true);
+        updateDateLabel(dateText, selected);
+        body.addView(dateText, lp(-1, 54));
+        addButton("Choose date", true, () -> {
+            DatePickerDialog picker = new DatePickerDialog(this,
+                    (view, year, month, day) -> {
+                        selected.set(year, month, day, 9, 0, 0);
+                        selected.set(Calendar.MILLISECOND, 0);
+                        updateDateLabel(dateText, selected);
+                    }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH));
+            picker.show();
+        });
+        addLabel("Event title");
+        EditText title = field("e.g. Study session", false);
+        body.addView(title, lp(-1, 54));
+        addLabel("Time (24-hour format)");
+        EditText time = field("09:00", false);
+        time.setText("09:00");
+        body.addView(time, lp(-1, 54));
+        addButton("＋ Save event", true, () -> {
+            String eventTitle = title.getText().toString().trim();
+            String[] parts = time.getText().toString().trim().split(":");
+            if (eventTitle.isEmpty()) { toast("Enter an event title."); return; }
+            try {
+                int hour = Integer.parseInt(parts[0]), minute = Integer.parseInt(parts[1]);
+                if (hour < 0 || hour > 23 || minute < 0 || minute > 59) throw new Exception();
+                Calendar eventDate = (Calendar) selected.clone();
+                eventDate.set(Calendar.HOUR_OF_DAY, hour);
+                eventDate.set(Calendar.MINUTE, minute);
+                JSONArray events = loadEvents();
+                JSONObject event = new JSONObject();
+                event.put("id", String.valueOf(System.currentTimeMillis()));
+                event.put("title", eventTitle);
+                event.put("when", eventDate.getTimeInMillis());
+                events.put(event);
+                storeEvents(events);
+                toast("Saved in Kaboas Calendar.");
+                showCalendar();
+            } catch (Exception e) { toast("Enter time like 09:30."); }
+        });
+        gap(14);
+        addLabel("Your events");
+        JSONArray events = loadEvents();
+        java.util.ArrayList<JSONObject> sorted = new java.util.ArrayList<>();
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject item = events.optJSONObject(i);
+            if (item != null) sorted.add(item);
+        }
+        java.util.Collections.sort(sorted, (a, b) -> Long.compare(a.optLong("when"), b.optLong("when")));
+        if (sorted.isEmpty()) addLabel("No events yet.");
+        for (JSONObject event : sorted) {
+            String id = event.optString("id");
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(12), dp(9), dp(12), dp(9));
+            row.setBackground(shape(PANEL, 14));
+            row.addView(text(event.optString("title"), 15, WHITE, true), lp(-1, 28));
+            row.addView(text(new SimpleDateFormat("EEE, d MMM yyyy • HH:mm", Locale.getDefault()).format(new Date(event.optLong("when"))), 12, MUTED, false), lp(-1, 24));
+            row.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(this).setTitle("Delete event?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (dialog, which) -> {
+                            JSONArray all = loadEvents(), keep = new JSONArray();
+                            for (int i = 0; i < all.length(); i++) {
+                                JSONObject item = all.optJSONObject(i);
+                                if (item != null && !id.equals(item.optString("id"))) keep.put(item);
+                            }
+                            storeEvents(keep);
+                            showCalendar();
+                        }).show();
+                return true;
+            });
+            body.addView(row, lp(-1, -2));
+            gap(7);
+        }
+        addLabel("Events stay inside Kaboas Nova. Long-press an event to delete it.");
+    }
+
+    private void updateDateLabel(TextView view, Calendar c) {
+        view.setText(new SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(c.getTime()));
+    }
+
     // ---------------- Weather ----------------
 
     private void showWeather() {
