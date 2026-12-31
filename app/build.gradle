@@ -10,15 +10,37 @@ android {
         applicationId 'com.kaboasnova.flashlight'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.3'
+    }
+
+    def releaseStorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+    def releaseAlias = System.getenv("RELEASE_KEY_ALIAS")
+    def releaseStorePass = System.getenv("RELEASE_STORE_PASSWORD")
+    def releaseKeyPass = System.getenv("RELEASE_KEY_PASSWORD")
+    def hasPermanentReleaseKey = releaseStorePath != null && releaseAlias != null &&
+            releaseStorePass != null && releaseKeyPass != null
+
+    signingConfigs {
+        if (hasPermanentReleaseKey) {
+            release {
+                storeFile file(releaseStorePath)
+                storePassword releaseStorePass
+                keyAlias releaseAlias
+                keyPassword releaseKeyPass
+            }
+        }
     }
 
     buildTypes {
         release {
-            // Temporary signing for the Uptodown/Start.io validation build only.
-            // Replace with a permanent private release keystore before the real app.
-            signingConfig signingConfigs.debug
+            // Uses the same user-owned keystore for every upload when GitHub Actions
+            // signing secrets are configured. Debug signing is only for local testing.
+            if (hasPermanentReleaseKey) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -34,4 +56,7 @@ android {
 dependencies {
     // Start.io Android Ads SDK. Keep the version pinned for reproducible builds.
     implementation 'com.startapp:inapp-sdk:5.5.2'
+    implementation 'androidx.media3:media3-transformer:1.11.2'
+    implementation 'androidx.media3:media3-effect:1.11.2'
+    implementation 'androidx.media3:media3-common:1.11.2'
 }
