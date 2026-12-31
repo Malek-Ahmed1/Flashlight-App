@@ -33,6 +33,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -163,11 +164,11 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(Color.rgb(13,18,30));
+        shell.setBackgroundColor(Color.rgb(10,16,29));
         pageContainer = new FrameLayout(this);
         shell.addView(pageContainer, new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout nav = new LinearLayout(this);
-        nav.setBackgroundColor(Color.rgb(22,30,46));
+        nav.setBackgroundColor(Color.rgb(22,32,51));
         String[] names={"Home","Record","Library","More","Tools"};
         for(int i=0;i<names.length;i++){
             final int p=i;
@@ -738,8 +739,15 @@ public class MainActivity extends Activity {
         button.setText(label);
         button.setTextSize(textSize);
         button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(48, 65, 91)));
+        button.setTextColor(Color.rgb(242, 247, 255));
+        GradientDrawable surface = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(39, 75, 108), Color.rgb(25, 43, 67)});
+        surface.setCornerRadius(dp(16));
+        surface.setStroke(dp(1), Color.rgb(57, 91, 122));
+        button.setBackground(surface);
+        button.setElevation(dp(2));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
         return button;
     }
 
