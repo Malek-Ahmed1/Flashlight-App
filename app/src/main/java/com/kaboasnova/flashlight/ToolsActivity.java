@@ -1001,12 +1001,18 @@ public class ToolsActivity extends Activity {
         if(editedBitmap==null){toast("Choose an image first.");return;}
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
+        int maxWidth=getResources().getDisplayMetrics().widthPixels-dp(48);
+        int maxHeight=dp(420);
+        float fit=Math.min(maxWidth/(float)editedBitmap.getWidth(),maxHeight/(float)editedBitmap.getHeight());
+        int previewWidth=Math.max(1,(int)(editedBitmap.getWidth()*fit));
+        int previewHeight=Math.max(1,(int)(editedBitmap.getHeight()*fit));
         ImageView base=new ImageView(this);
         base.setImageBitmap(editedBitmap);
         base.setScaleType(ImageView.ScaleType.FIT_XY);
-        frame.addView(base,new android.widget.FrameLayout.LayoutParams(-1,dp(300)));
+        frame.addView(base,new android.widget.FrameLayout.LayoutParams(previewWidth,previewHeight));
         PhotoDrawView drawing=new PhotoDrawView(this);
-        frame.addView(drawing,new android.widget.FrameLayout.LayoutParams(-1,dp(300)));
+        frame.addView(drawing,new android.widget.FrameLayout.LayoutParams(previewWidth,previewHeight));
+        frame.setLayoutParams(new android.view.ViewGroup.LayoutParams(previewWidth,previewHeight));
         new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(frame)
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Apply",(dialog,which)->{
