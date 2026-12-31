@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
         magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         buildScreen();
         findFlashCamera();
-        initializeStartIo();
+        ExportAdGate.initialize(this);
 
         if (cameraId == null) {
             statusText.setText(LanguageManager.t(this, "This device has no available flashlight."));
@@ -619,36 +619,7 @@ public class MainActivity extends Activity {
             return;
         }
         pendingExportFile = file;
-        showExportAdThenChooseLocation();
-    }
-
-    private void showExportAdThenChooseLocation() {
-        if (!sdkInitialized || interstitialAd == null) {
-            launchExportPicker();
-            if (sdkInitialized && !interstitialLoading) loadInterstitialAd();
-            return;
-        }
-        final StartAppAd ad = interstitialAd;
-        interstitialAd = null;
-        final java.util.concurrent.atomic.AtomicBoolean continued =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
-        Runnable continueExport = () -> {
-            if (continued.compareAndSet(false, true)) runOnUiThread(() -> {
-                launchExportPicker();
-                loadInterstitialAd();
-            });
-        };
-        try {
-            ad.showAd(new AdDisplayListener() {
-                @Override public void adHidden(Ad ignored) { continueExport.run(); }
-                @Override public void adDisplayed(Ad ignored) { }
-                @Override public void adClicked(Ad ignored) { }
-                @Override public void adNotDisplayed(Ad ignored) { continueExport.run(); }
-            });
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Export ad could not be displayed; continuing export.", e);
-            continueExport.run();
-        }
+        ExportAdGate.showThen(this, this::launchExportPicker);
     }
 
     private void launchExportPicker() {
@@ -800,89 +771,6 @@ public class MainActivity extends Activity {
                 isTorchOn ? Color.rgb(190, 65, 60) : Color.rgb(55, 112, 205)));
     }
 
-    private void initializeStartIo() {
-        if (sdkInitialized || sdkInitializing || isFinishing()) return;
-        sdkInitializing = true;
-        try {
-            StartAppSDK.setTestAdsEnabled(false);
-            StartAppSDK.initParams(this, STARTIO_APP_ID)
-                    .setReturnAdsEnabled(false)
-                    .setCallback(() -> runOnUiThread(() -> {
-                        sdkInitializing = false;
-                        if (isFinishing() || isDestroyed()) return;
-                        sdkInitialized = true;
-                        Log.i(TAG, "Start.io SDK initialized. SDK=" + StartAppSDK.getVersion());
-                        loadInterstitialAd();
-                    }))
-                    .init();
-        } catch (RuntimeException e) {
-            sdkInitializing = false;
-            Log.e(TAG, "Start.io initialization failed.", e);
-        }
-    }
-
-    private void loadInterstitialAd() {
-        if (!sdkInitialized || interstitialLoading || interstitialAd != null
-                || isFinishing() || isDestroyed()) return;
-        interstitialLoading = true;
-        try {
-            StartAppAd newAd = new StartAppAd(this);
-            newAd.loadAd(new AdEventListener() {
-                @Override public void onReceiveAd(Ad ad) {
-                    runOnUiThread(() -> {
-                        interstitialLoading = false;
-                        if (isFinishing() || isDestroyed()) return;
-                        interstitialAd = newAd;
-                        Log.i(TAG, "Start.io interstitial loaded.");
-                    });
-                }
-                @Override public void onFailedToReceiveAd(Ad ad) {
-                    String error = ad == null ? "No error details" : ad.getErrorMessage();
-                    runOnUiThread(() -> {
-                        interstitialLoading = false;
-                        interstitialAd = null;
-                        Log.e(TAG, "Start.io interstitial load failed: " + error);
-                    });
-                }
-            });
-        } catch (RuntimeException e) {
-            interstitialLoading = false;
-            interstitialAd = null;
-            Log.e(TAG, "Could not request Start.io interstitial.", e);
-        }
-    }
-
-    private void showInterstitialAfterTorchAction() {
-        if (!sdkInitialized) return;
-        long now = System.currentTimeMillis();
-        if (lastAdShownAt != 0L && now - lastAdShownAt < AD_COOLDOWN_MS) {
-            if (interstitialAd == null && !interstitialLoading) loadInterstitialAd();
-            return;
-        }
-        if (interstitialAd == null) {
-            if (!interstitialLoading) loadInterstitialAd();
-            return;
-        }
-        StartAppAd adToShow = interstitialAd;
-        interstitialAd = null;
-        lastAdShownAt = now;
-        try {
-            adToShow.showAd(new AdDisplayListener() {
-                @Override public void adHidden(Ad ad) {
-                    runOnUiThread(() -> loadInterstitialAd());
-                }
-                @Override public void adDisplayed(Ad ad) { }
-                @Override public void adClicked(Ad ad) { Log.i(TAG, "Start.io ad clicked."); }
-                @Override public void adNotDisplayed(Ad ad) {
-                    runOnUiThread(() -> loadInterstitialAd());
-                }
-            });
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Start.io interstitial display failed.", e);
-            loadInterstitialAd();
-        }
-    }
-
     private void registerNetworkCallback() {
         if (connectivityManager == null || networkCallbackRegistered) return;
         networkCallback = new ConnectivityManager.NetworkCallback() {
@@ -952,7 +840,7 @@ public class MainActivity extends Activity {
         }
         boolean desiredState = !isTorchOn;
         stopSpecialModes();
-        if (setTorch(desiredState)) showInterstitialAfterTorchAction();
+        setTorch(desiredState);
     }
 
     private boolean setTorch(boolean enabled) {
