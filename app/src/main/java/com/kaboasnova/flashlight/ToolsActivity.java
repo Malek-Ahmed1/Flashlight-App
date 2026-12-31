@@ -75,6 +75,13 @@ public class ToolsActivity extends Activity {
     private String currentTool = "home";
     private final String prefsName = "kaboas_nova_tools";
     private Bitmap editedBitmap;
+    private static class PhotoLayer {
+        String fileName;
+        String name;
+        float opacity = 0.75f;
+        float scale = 0.70f;
+    }
+    private final java.util.ArrayList<PhotoLayer> photoLayers = new java.util.ArrayList<>();
     private final java.util.ArrayDeque<Bitmap> photoUndo = new java.util.ArrayDeque<>();
     private final java.util.ArrayDeque<Bitmap> photoRedo = new java.util.ArrayDeque<>();
     private Uri imageUri;
@@ -920,7 +927,8 @@ public class ToolsActivity extends Activity {
         });
         addButton("Add text overlay", true, () -> addTextOverlay());
         addButton("Draw / add signature", false, () -> drawOnImage());
-        addButton("Blend another image layer", false, () -> choosePhotoLayer());
+        addButton("Add editable image layer", false, () -> choosePhotoLayer());
+        addButton("Manage image layers", false, () -> managePhotoLayers());
         addButton("Undo last edit", false, () -> undoPhotoEdit());
         addButton("Redo edit", false, () -> redoPhotoEdit());
         addButton("Export as JPEG", true, () -> startImageExport(false));
@@ -1006,50 +1014,148 @@ public class ToolsActivity extends Activity {
         startActivityForResult(pick,1503);
     }
 
-    private void showPhotoLayerOptions(Bitmap layer) {
-        if(layer==null||layer.isRecycled())return;
-        LinearLayout controls=new LinearLayout(this);
+    private File photoLayersDirectory() {
+        File dir = new File(new File(getFilesDir(), "studio-projects"), "photo-layers");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    private void loadPhotoLayers() {
+        photoLayers.clear();
+        File manifest = new File(photoLayersDirectory(), "layers.json");
+        if (!manifest.exists()) return;
+        try (FileInputStream in = new FileInputStream(manifest)) {
+            byte[] bytes = new byte[(int) manifest.length()];
+            int count = in.read(bytes);
+            JSONArray array = new JSONArray(new String(bytes, 0, Math.max(0, count), "UTF-8"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                PhotoLayer layer = new PhotoLayer();
+                layer.fileName = item.optString("file");
+                layer.name = item.optString("name", "Image layer");
+                layer.opacity = (float) item.optDouble("opacity", 0.75);
+                layer.scale = (float) item.optDouble("scale", 0.70);
+                if (new File(photoLayersDirectory(), layer.fileName).exists()) photoLayers.add(layer);
+            }
+        } catch (Exception ignored) { photoLayers.clear(); }
+    }
+
+    private void savePhotoLayers() {
+        try {
+            JSONArray array = new JSONArray();
+            for (PhotoLayer layer : photoLayers) {
+                JSONObject item = new JSONObject();
+                item.put("file", layer.fileName);
+                item.put("name", layer.name);
+                item.put("opacity", layer.opacity);
+                item.put("scale", layer.scale);
+                array.put(item);
+            }
+            File target = new File(photoLayersDirectory(), "layers.json");
+            File temp = new File(photoLayersDirectory(), "layers.tmp");
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(array.toString().getBytes("UTF-8"));
+                out.flush();
+            }
+            if (target.exists()) target.delete();
+            if (!temp.renameTo(target)) throw new Exception("Could not save layer project");
+        } catch (Exception e) { toast("Could not save image layers."); }
+    }
+
+    private Bitmap composePhotoLayers() {
+        if (editedBitmap == null || editedBitmap.isRecycled()) return null;
+        Bitmap result = editedBitmap.copy(Bitmap.Config.ARGB_8888, true);
+        if (result == null) return null;
+        Canvas canvas = new Canvas(result);
+        for (PhotoLayer layer : photoLayers) {
+            Bitmap bitmap = BitmapFactory.decodeFile(new File(photoLayersDirectory(), layer.fileName).getAbsolutePath());
+            if (bitmap == null) continue;
+            float maxW = result.getWidth() * Math.max(0.10f, Math.min(1.5f, layer.scale));
+            float maxH = result.getHeight() * Math.max(0.10f, Math.min(1.5f, layer.scale));
+            float ratio = Math.min(maxW / bitmap.getWidth(), maxH / bitmap.getHeight());
+            float w = bitmap.getWidth() * ratio, h = bitmap.getHeight() * ratio;
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            paint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, layer.opacity))));
+            canvas.drawBitmap(bitmap, null, new android.graphics.RectF(
+                    (result.getWidth() - w) / 2f, (result.getHeight() - h) / 2f,
+                    (result.getWidth() + w) / 2f, (result.getHeight() + h) / 2f), paint);
+            bitmap.recycle();
+        }
+        return result;
+    }
+
+    private void managePhotoLayers() {
+        if (photoLayers.isEmpty()) { toast("No editable image layers yet."); return; }
+        String[] names = new String[photoLayers.size()];
+        for (int i = 0; i < photoLayers.size(); i++) names[i] = photoLayers.get(i).name
+                + " • " + Math.round(photoLayers.get(i).opacity * 100) + "% opacity";
+        new AlertDialog.Builder(this).setTitle("Editable image layers")
+                .setItems(names, (dialog, which) -> editPhotoLayer(photoLayers.get(which), which))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void editPhotoLayer(PhotoLayer layer, int index) {
+        LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(18),dp(8),dp(18),dp(8));
-        TextView opacityLabel=text("Layer opacity: 75%",13,WHITE,false);
-        SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(75);
-        TextView sizeLabel=text("Layer size: 60%",13,WHITE,false);
-        SeekBar size=new SeekBar(this);size.setMax(75);size.setProgress(45);
-        controls.addView(opacityLabel,lp(-1,30));controls.addView(opacity,lp(-1,48));
-        controls.addView(sizeLabel,lp(-1,30));controls.addView(size,lp(-1,48));
-        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int value,boolean user){opacityLabel.setText("Layer opacity: "+value+"%");}
-            public void onStartTrackingTouch(SeekBar bar){} public void onStopTrackingTouch(SeekBar bar){}
+        controls.setPadding(dp(16), dp(8), dp(16), dp(8));
+        TextView opacityLabel = text("Opacity: " + Math.round(layer.opacity * 100) + "%", 13, WHITE, false);
+        SeekBar opacity = new SeekBar(this); opacity.setMax(100); opacity.setProgress(Math.round(layer.opacity * 100));
+        TextView sizeLabel = text("Size: " + Math.round(layer.scale * 100) + "%", 13, WHITE, false);
+        SeekBar size = new SeekBar(this); size.setMax(140); size.setProgress(Math.round(layer.scale * 100) - 10);
+        controls.addView(opacityLabel, lp(-1, 30)); controls.addView(opacity, lp(-1, 44));
+        controls.addView(sizeLabel, lp(-1, 30)); controls.addView(size, lp(-1, 44));
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) { opacityLabel.setText("Opacity: " + v + "%"); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
         });
-        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int value,boolean user){sizeLabel.setText("Layer size: "+(25+value)+"%");}
-            public void onStartTrackingTouch(SeekBar bar){} public void onStopTrackingTouch(SeekBar bar){}
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) { sizeLabel.setText("Size: " + (v + 10) + "%"); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
         });
-        new AlertDialog.Builder(this).setTitle("Image layer settings").setView(controls)
-                .setNegativeButton("Cancel",(dialog,which)->{if(!layer.isRecycled())layer.recycle();})
-                .setPositiveButton("Merge layer",(dialog,which)->{
-                    try {
-                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
-                        Canvas canvas=new Canvas(next);
-                        float scale=(25+size.getProgress())/100f;
-                        float maxWidth=next.getWidth()*scale;
-                        float maxHeight=next.getHeight()*scale;
-                        float ratio=Math.min(maxWidth/layer.getWidth(),maxHeight/layer.getHeight());
-                        float drawWidth=layer.getWidth()*ratio;
-                        float drawHeight=layer.getHeight()*ratio;
-                        float left=(next.getWidth()-drawWidth)/2f;
-                        float top=(next.getHeight()-drawHeight)/2f;
-                        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-                        paint.setAlpha(opacity.getProgress()*255/100);
-                        canvas.drawBitmap(layer,null,new android.graphics.RectF(left,top,left+drawWidth,top+drawHeight),paint);
-                        pushPhotoUndo();
-                        if(!editedBitmap.isRecycled())editedBitmap.recycle();
-                        editedBitmap=next;
-                        saveImageProject();
-                        showImageEditorWithPreview(next);
-                    }catch(Exception e){toast("Could not merge image layer.");}
-                    finally{if(!layer.isRecycled())layer.recycle();}
+        new AlertDialog.Builder(this).setTitle(layer.name).setView(controls)
+                .setNeutralButton("Delete layer", (d, w) -> {
+                    photoLayers.remove(index);
+                    File file = new File(photoLayersDirectory(), layer.fileName);
+                    if (file.exists()) file.delete();
+                    savePhotoLayers();
+                    showImageEditorWithPreview(editedBitmap);
+                })
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (d, w) -> {
+                    layer.opacity = opacity.getProgress() / 100f;
+                    layer.scale = (size.getProgress() + 10) / 100f;
+                    savePhotoLayers();
+                    showImageEditorWithPreview(editedBitmap);
                 }).show();
+    }
+
+    private void showPhotoLayerOptions(Bitmap layer) {
+        if (layer == null || layer.isRecycled()) return;
+        if (photoLayers.size() >= 12) {
+            layer.recycle();
+            toast("A photo project can contain up to 12 editable image layers.");
+            return;
+        }
+        try {
+            PhotoLayer item = new PhotoLayer();
+            item.fileName = "layer-" + System.currentTimeMillis() + ".png";
+            item.name = "Image layer " + (photoLayers.size() + 1);
+            File target = new File(photoLayersDirectory(), item.fileName);
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                if (!layer.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new Exception("Image encoding failed");
+            }
+            photoLayers.add(item);
+            savePhotoLayers();
+            toast("Editable image layer added. You can change its size and opacity later.");
+            showImageEditorWithPreview(editedBitmap);
+        } catch (Exception e) {
+            toast("Could not add this image layer.");
+        } finally {
+            if (!layer.isRecycled()) layer.recycle();
+        }
     }
 
     private void drawOnImage() {
@@ -1307,8 +1413,8 @@ public class ToolsActivity extends Activity {
 
     private void saveEditedImage(Uri destination, boolean png) {
         if (editedBitmap == null || editedBitmap.isRecycled()) { toast("Choose an image first."); return; }
-        final Bitmap snapshot=editedBitmap.copy(Bitmap.Config.ARGB_8888,false);
-        if(snapshot==null){toast("Could not prepare image export.");return;}
+        final Bitmap snapshot = composePhotoLayers();
+        if (snapshot == null) { toast("Could not prepare image export."); return; }
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(destination)) {
                 if (out == null) throw new Exception("Cannot save image.");
@@ -1505,14 +1611,16 @@ public class ToolsActivity extends Activity {
 
     private void showImageEditorWithPreview(Bitmap bitmap) {
         showImageEditor();
-        // The image editor's preview is the first ImageView in the page body.
+        Bitmap composite = composePhotoLayers();
+        Bitmap display = composite == null ? bitmap : composite;
         for (int i = 0; i < body.getChildCount(); i++) {
             View v = body.getChildAt(i);
             if (v instanceof ImageView) {
-                ((ImageView) v).setImageBitmap(bitmap);
+                ((ImageView) v).setImageBitmap(display);
                 break;
             }
         }
+        if (composite != null) composite.recycle();
     }
 
     private void toast(String message) {
