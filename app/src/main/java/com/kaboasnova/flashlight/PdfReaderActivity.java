@@ -8,8 +8,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PointF;
 import android.graphics.Matrix;
-import android.graphics.pdf.PdfDocument;
 import android.graphics.pdf.PdfRenderer;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -25,17 +25,24 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
+import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 
 public class PdfReaderActivity extends Activity {
     private static final int CREATE_ANNOTATED_PDF = 7412;
     private PdfRenderer renderer;
     private ParcelFileDescriptor descriptor;
+    private File sourcePdfFile;
     private int pageIndex = 0;
     private ImageView pageImage;
     private TextView pageLabel;
@@ -102,8 +109,15 @@ public class PdfReaderActivity extends Activity {
         Uri uri=getIntent().getData();
         if(uri==null){ finish(); return; }
         try {
-            descriptor=getContentResolver().openFileDescriptor(uri,"r");
-            if(descriptor==null) throw new Exception("Cannot open PDF");
+            sourcePdfFile=new File(getCacheDir(),"pdf-source-"+System.currentTimeMillis()+".pdf");
+            try(InputStream in=getContentResolver().openInputStream(uri); FileOutputStream copy=new FileOutputStream(sourcePdfFile)){
+                if(in==null) throw new Exception("Cannot open PDF");
+                byte[] buffer=new byte[8192]; int count;
+                while((count=in.read(buffer))!=-1) copy.write(buffer,0,count);
+                copy.flush();
+            }
+            descriptor=ParcelFileDescriptor.open(sourcePdfFile,ParcelFileDescriptor.MODE_READ_ONLY);
+            PDFBoxResourceLoader.init(getApplicationContext());
             renderer=new PdfRenderer(descriptor);
             renderPage(0);
         } catch(Exception e) {
@@ -173,70 +187,90 @@ public class PdfReaderActivity extends Activity {
     }
 
     private void writeAnnotatedPdf(OutputStream output) throws Exception {
-        PdfDocument document=new PdfDocument();
-        try {
-            for(int i=0;i<renderer.getPageCount();i++) {
-                PdfRenderer.Page source=renderer.openPage(i);
-                Bitmap bitmap=null;
-                try {
-                    int width=Math.min(source.getWidth(),1200);
-                    int height=Math.max(1,(int)(source.getHeight()*(width/(float)source.getWidth())));
-                    while((long)width*height>2500000L){width=width*3/4;height=height*3/4;}
-                    bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-                    bitmap.eraseColor(Color.WHITE);
-                    source.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
-                    PdfDocument.PageInfo info=new PdfDocument.PageInfo.Builder(width,height,i+1).create();
-                    PdfDocument.Page page=document.startPage(info);
-                    page.getCanvas().drawBitmap(bitmap,0,0,null);
-                    ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
-                    if(pageStrokes!=null) annotationView.drawScaled(page.getCanvas(),width,height,pageStrokes);
-                    document.finishPage(page);
-                } finally {
-                    if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
-                    source.close();
+        annotationView.savePage(pageIndex);
+        try(PDDocument document=PDDocument.load(sourcePdfFile)){
+            PDExtendedGraphicsState highlightState=new PDExtendedGraphicsState();
+            highlightState.setStrokingAlphaConstant(0.42f);
+            for(int i=0;i<document.getNumberOfPages();i++){
+                PDPage page=document.getPage(i);
+                ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
+                if(pageStrokes==null || pageStrokes.isEmpty()) continue;
+                float pageWidth=page.getMediaBox().getWidth();
+                float pageHeight=page.getMediaBox().getHeight();
+                try(PDPageContentStream stream=new PDPageContentStream(document,page,PDPageContentStream.AppendMode.APPEND,true,true)){
+                    for(AnnotationView.Stroke stroke:pageStrokes){
+                        if(stroke.points.size()<2) continue;
+                        if(stroke.highlight){
+                            stream.setGraphicsStateParameters(highlightState);
+                            stream.setStrokingColor(255,218,45);
+                            stream.setLineWidth(Math.max(5f,stroke.widthFraction*pageWidth));
+                        }else{
+                            stream.setStrokingColor(225,35,45);
+                            stream.setLineWidth(Math.max(1.2f,stroke.widthFraction*pageWidth));
+                        }
+                        stream.setLineCapStyle(1);
+                        stream.setLineJoinStyle(1);
+                        PointF first=stroke.points.get(0);
+                        stream.moveTo(first.x*pageWidth,(1f-first.y)*pageHeight);
+                        for(int p=1;p<stroke.points.size();p++){
+                            PointF point=stroke.points.get(p);
+                            stream.lineTo(point.x*pageWidth,(1f-point.y)*pageHeight);
+                        }
+                        stream.stroke();
+                    }
                 }
             }
-            document.writeTo(output);
+            document.save(output);
             output.flush();
-        } finally { document.close(); }
+        }
     }
 
     private class AnnotationView extends View {
-        private class Stroke { Path path; Paint paint; Stroke(Path p,Paint c){path=p;paint=c;} }
-        private final List<Stroke> strokes=new ArrayList<>();
-        void savePage(int index){ pageAnnotations.put(index,new ArrayList<>(strokes)); }
-        void loadPage(int index){ strokes.clear(); ArrayList<Stroke> saved=pageAnnotations.get(index); if(saved!=null)strokes.addAll(saved); activePath=null; invalidate(); }
-        private Path activePath;
-        private Paint activePaint;
-        private String mode="pen";
-        private final Paint previewPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        AnnotationView(){ super(PdfReaderActivity.this); setLayerType(View.LAYER_TYPE_SOFTWARE,null); }
-        void setMode(String value){mode=value;}
-        void clear(){strokes.clear();pageAnnotations.remove(pageIndex);activePath=null;invalidate();}
-        private Paint makePaint(){
-            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
-            if("highlight".equals(mode)){p.setColor(0x66FFE45C);p.setStrokeWidth(24f);}
-            else {p.setColor(Color.RED);p.setStrokeWidth(4.5f);}
-            return p;
+        class Stroke {
+            final ArrayList<PointF> points=new ArrayList<>();
+            final boolean highlight;
+            final float widthFraction;
+            Stroke(boolean isHighlight,float width){highlight=isHighlight;widthFraction=width;}
         }
+        private final ArrayList<Stroke> strokes=new ArrayList<>();
+        private Stroke activeStroke;
+        private String mode="pen";
+        AnnotationView(){super(PdfReaderActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        void savePage(int index){pageAnnotations.put(index,new ArrayList<>(strokes));}
+        void loadPage(int index){strokes.clear();ArrayList<Stroke> saved=pageAnnotations.get(index);if(saved!=null)strokes.addAll(saved);activeStroke=null;invalidate();}
+        void setMode(String value){mode=value;}
+        void clear(){strokes.clear();pageAnnotations.remove(pageIndex);activeStroke=null;invalidate();}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            for(Stroke s:strokes) canvas.drawPath(s.path,s.paint);
-            if(activePath!=null) canvas.drawPath(activePath,activePaint);
+            for(Stroke stroke:strokes) drawStroke(canvas,stroke);
+            if(activeStroke!=null) drawStroke(canvas,activeStroke);
+        }
+        private void drawStroke(Canvas canvas,Stroke stroke){
+            if(stroke.points.size()<2)return;
+            Path path=new Path();
+            PointF first=stroke.points.get(0);
+            path.moveTo(first.x*getWidth(),first.y*getHeight());
+            for(int i=1;i<stroke.points.size();i++){PointF point=stroke.points.get(i);path.lineTo(point.x*getWidth(),point.y*getHeight());}
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(stroke.highlight?0x70FFE45C:Color.RED);
+            paint.setStrokeWidth(Math.max(2f,stroke.widthFraction*getWidth()));
+            canvas.drawPath(path,paint);
         }
         @Override public boolean onTouchEvent(MotionEvent event){
-            float x=event.getX(),y=event.getY();
-            if(event.getAction()==MotionEvent.ACTION_DOWN){activePath=new Path();activePath.moveTo(x,y);activePaint=makePaint();invalidate();return true;}
-            if(event.getAction()==MotionEvent.ACTION_MOVE){if(activePath!=null){activePath.lineTo(x,y);invalidate();}return true;}
-            if(event.getAction()==MotionEvent.ACTION_UP){if(activePath!=null){activePath.lineTo(x,y);strokes.add(new Stroke(activePath,activePaint));activePath=null;activePaint=null;invalidate();}return true;}
+            float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
+            float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
+            if(event.getAction()==MotionEvent.ACTION_DOWN){
+                activeStroke=new Stroke("highlight".equals(mode),("highlight".equals(mode)?24f:4.5f)/Math.max(1f,getWidth()));
+                activeStroke.points.add(new PointF(x,y));invalidate();return true;
+            }
+            if(event.getAction()==MotionEvent.ACTION_MOVE){
+                if(activeStroke!=null){activeStroke.points.add(new PointF(x,y));invalidate();}return true;
+            }
+            if(event.getAction()==MotionEvent.ACTION_UP){
+                if(activeStroke!=null){activeStroke.points.add(new PointF(x,y));strokes.add(activeStroke);activeStroke=null;savePage(pageIndex);invalidate();}return true;
+            }
             return true;
-        }
-        void drawScaled(Canvas target,int targetWidth,int targetHeight,List<Stroke> pageStrokes){
-            if(getWidth()<=0||getHeight()<=0)return;
-            Matrix matrix=new Matrix();
-            matrix.setScale(targetWidth/(float)getWidth(),targetHeight/(float)getHeight());
-            for(Stroke s:pageStrokes){Path scaled=new Path();s.path.transform(matrix,scaled);Paint p=new Paint(s.paint);p.setStrokeWidth(s.paint.getStrokeWidth()*targetWidth/(float)getWidth());target.drawPath(scaled,p);}
         }
     }
 
@@ -245,6 +279,7 @@ public class PdfReaderActivity extends Activity {
         if(currentBitmap!=null && !currentBitmap.isRecycled()) currentBitmap.recycle();
         if(renderer!=null) renderer.close();
         if(descriptor!=null) try{descriptor.close();}catch(Exception ignored){}
+        if(sourcePdfFile!=null && sourcePdfFile.exists()) sourcePdfFile.delete();
         super.onDestroy();
     }
 }
