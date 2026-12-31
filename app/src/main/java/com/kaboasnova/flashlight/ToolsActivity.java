@@ -1,6 +1,7 @@
 package com.kaboasnova.flashlight;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -807,6 +808,16 @@ public class ToolsActivity extends Activity {
         addButton("Crop to square", false, () -> cropSquare());
         addButton("Increase brightness", false, () -> adjustBrightness(24));
         addButton("Decrease brightness", false, () -> adjustBrightness(-24));
+        addButton("Sepia photo filter", false, () -> applyPhotoMatrix(new float[]{
+                0.393f,0.769f,0.189f,0,0, 0.349f,0.686f,0.168f,0,0,
+                0.272f,0.534f,0.131f,0,0, 0,0,0,1,0
+        }));
+        addButton("Boost color", false, () -> {
+            if (editedBitmap == null) { toast("Choose an image first."); return; }
+            ColorMatrix cm = new ColorMatrix(); cm.setSaturation(1.35f);
+            applyPhotoMatrix(cm.getArray());
+        });
+        addButton("Add text overlay", true, () -> addTextOverlay());
         addButton("Save edited image", true, () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
             Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -815,6 +826,50 @@ public class ToolsActivity extends Activity {
             save.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Edited.jpg");
             startActivityForResult(save, 1502);
         });
+    }
+
+    private void applyPhotoMatrix(float[] values) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        Bitmap next=Bitmap.createBitmap(editedBitmap.getWidth(),editedBitmap.getHeight(),Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(next);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(values)));
+        canvas.drawBitmap(editedBitmap,0,0,paint);
+        editedBitmap.recycle(); editedBitmap=next;
+        showImageEditorWithPreview(next);
+    }
+
+    private void addTextOverlay() {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        EditText input=field("Enter text to place on image",false);
+        new AlertDialog.Builder(this).setTitle("Add text overlay").setView(input)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Add",(dialog,which)->{
+                    String value=input.getText().toString().trim();
+                    if(value.isEmpty()) { toast("Enter some text."); return; }
+                    Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
+                    Canvas canvas=new Canvas(next);
+                    Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+                    paint.setColor(Color.WHITE);
+                    paint.setTextSize(Math.max(28f,next.getWidth()/18f));
+                    paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
+                    paint.setShadowLayer(5f,2f,2f,Color.BLACK);
+                    float x=next.getWidth()*0.06f;
+                    float y=next.getHeight()*0.88f;
+                    float maxWidth=next.getWidth()*0.88f;
+                    String[] words=value.split("\\s+");
+                    StringBuilder line=new StringBuilder();
+                    float lineHeight=paint.getTextSize()*1.25f;
+                    for(String word:words) {
+                        String test=line.length()==0?word:line+" "+word;
+                        if(paint.measureText(test)>maxWidth && line.length()>0) {
+                            canvas.drawText(line.toString(),x,y,paint); y-=lineHeight; line=new StringBuilder(word);
+                        } else line=new StringBuilder(test);
+                    }
+                    if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
+                    editedBitmap.recycle(); editedBitmap=next;
+                    showImageEditorWithPreview(next);
+                }).show();
     }
 
     private void transformImage(float sx, float sy, float rotation) {
