@@ -33,7 +33,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <activity android:name=".ToolsActivity" android:exported="false" />
+        <activity android:name=".PdfReaderActivity" android:exported="false" />\n        <activity android:name=".ToolsActivity" android:exported="false" />
 
         <activity
             android:name=".MainActivity"
