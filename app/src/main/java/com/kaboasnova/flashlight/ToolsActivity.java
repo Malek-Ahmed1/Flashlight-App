@@ -80,6 +80,9 @@ public class ToolsActivity extends Activity {
         String name;
         float opacity = 0.75f;
         float scale = 0.70f;
+        float offsetX = 0f;
+        float offsetY = 0f;
+        float rotation = 0f;
     }
     private final java.util.ArrayList<PhotoLayer> photoLayers = new java.util.ArrayList<>();
     private final java.util.ArrayDeque<Bitmap> photoUndo = new java.util.ArrayDeque<>();
@@ -1042,6 +1045,9 @@ public class ToolsActivity extends Activity {
                 layer.name = item.optString("name", "Image layer");
                 layer.opacity = (float) item.optDouble("opacity", 0.75);
                 layer.scale = (float) item.optDouble("scale", 0.70);
+                layer.offsetX = (float) item.optDouble("offsetX", 0.0);
+                layer.offsetY = (float) item.optDouble("offsetY", 0.0);
+                layer.rotation = (float) item.optDouble("rotation", 0.0);
                 if (new File(photoLayersDirectory(), layer.fileName).exists()) photoLayers.add(layer);
             }
         } catch (Exception ignored) { photoLayers.clear(); }
@@ -1056,6 +1062,9 @@ public class ToolsActivity extends Activity {
                 item.put("name", layer.name);
                 item.put("opacity", layer.opacity);
                 item.put("scale", layer.scale);
+                item.put("offsetX", layer.offsetX);
+                item.put("offsetY", layer.offsetY);
+                item.put("rotation", layer.rotation);
                 array.put(item);
             }
             File target = new File(photoLayersDirectory(), "layers.json");
@@ -1083,9 +1092,14 @@ public class ToolsActivity extends Activity {
             float w = bitmap.getWidth() * ratio, h = bitmap.getHeight() * ratio;
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             paint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, layer.opacity))));
-            canvas.drawBitmap(bitmap, null, new android.graphics.RectF(
-                    (result.getWidth() - w) / 2f, (result.getHeight() - h) / 2f,
-                    (result.getWidth() + w) / 2f, (result.getHeight() + h) / 2f), paint);
+            float centerX = result.getWidth() * (0.5f + Math.max(-0.45f, Math.min(0.45f, layer.offsetX)));
+            float centerY = result.getHeight() * (0.5f + Math.max(-0.45f, Math.min(0.45f, layer.offsetY)));
+            android.graphics.RectF destination = new android.graphics.RectF(
+                    centerX - w / 2f, centerY - h / 2f, centerX + w / 2f, centerY + h / 2f);
+            canvas.save();
+            canvas.rotate(layer.rotation, centerX, centerY);
+            canvas.drawBitmap(bitmap, null, destination, paint);
+            canvas.restore();
             bitmap.recycle();
         }
         return result;
@@ -1102,15 +1116,26 @@ public class ToolsActivity extends Activity {
     }
 
     private void editPhotoLayer(PhotoLayer layer, int index) {
+        ScrollView scroll = new ScrollView(this);
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(dp(16), dp(8), dp(16), dp(8));
+        scroll.addView(controls);
         TextView opacityLabel = text("Opacity: " + Math.round(layer.opacity * 100) + "%", 13, WHITE, false);
         SeekBar opacity = new SeekBar(this); opacity.setMax(100); opacity.setProgress(Math.round(layer.opacity * 100));
         TextView sizeLabel = text("Size: " + Math.round(layer.scale * 100) + "%", 13, WHITE, false);
         SeekBar size = new SeekBar(this); size.setMax(140); size.setProgress(Math.round(layer.scale * 100) - 10);
+        TextView xLabel = text("Horizontal position: " + Math.round(layer.offsetX * 100) + "%", 13, WHITE, false);
+        SeekBar xPosition = new SeekBar(this); xPosition.setMax(200); xPosition.setProgress(Math.round(layer.offsetX * 100) + 100);
+        TextView yLabel = text("Vertical position: " + Math.round(layer.offsetY * 100) + "%", 13, WHITE, false);
+        SeekBar yPosition = new SeekBar(this); yPosition.setMax(200); yPosition.setProgress(Math.round(layer.offsetY * 100) + 100);
+        TextView rotationLabel = text("Rotation: " + Math.round(layer.rotation) + " degrees", 13, WHITE, false);
+        SeekBar rotation = new SeekBar(this); rotation.setMax(360); rotation.setProgress(Math.round(layer.rotation) + 180);
         controls.addView(opacityLabel, lp(-1, 30)); controls.addView(opacity, lp(-1, 44));
         controls.addView(sizeLabel, lp(-1, 30)); controls.addView(size, lp(-1, 44));
+        controls.addView(xLabel, lp(-1, 30)); controls.addView(xPosition, lp(-1, 44));
+        controls.addView(yLabel, lp(-1, 30)); controls.addView(yPosition, lp(-1, 44));
+        controls.addView(rotationLabel, lp(-1, 30)); controls.addView(rotation, lp(-1, 44));
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int v, boolean user) { opacityLabel.setText("Opacity: " + v + "%"); }
             public void onStartTrackingTouch(SeekBar b) {}
@@ -1121,7 +1146,22 @@ public class ToolsActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b) {}
             public void onStopTrackingTouch(SeekBar b) {}
         });
-        new AlertDialog.Builder(this).setTitle(layer.name).setView(controls)
+        xPosition.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) { xLabel.setText("Horizontal position: " + (v - 100) + "%"); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        yPosition.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) { yLabel.setText("Vertical position: " + (v - 100) + "%"); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        rotation.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) { rotationLabel.setText("Rotation: " + (v - 180) + " degrees"); }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        new AlertDialog.Builder(this).setTitle(layer.name).setView(scroll)
                 .setNeutralButton("Delete layer", (d, w) -> {
                     photoLayers.remove(index);
                     File file = new File(photoLayersDirectory(), layer.fileName);
@@ -1133,6 +1173,9 @@ public class ToolsActivity extends Activity {
                 .setPositiveButton("Apply", (d, w) -> {
                     layer.opacity = opacity.getProgress() / 100f;
                     layer.scale = (size.getProgress() + 10) / 100f;
+                    layer.offsetX = (xPosition.getProgress() - 100) / 100f;
+                    layer.offsetY = (yPosition.getProgress() - 100) / 100f;
+                    layer.rotation = rotation.getProgress() - 180;
                     savePhotoLayers();
                     showImageEditorWithPreview(editedBitmap);
                 }).show();
