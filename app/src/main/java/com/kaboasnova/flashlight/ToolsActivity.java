@@ -881,9 +881,9 @@ public class ToolsActivity extends Activity {
             File savedProject = new File(new File(getFilesDir(), "studio-projects"), "current-photo.jpg");
             if (savedProject.exists()) {
                 Bitmap restored = BitmapFactory.decodeFile(savedProject.getAbsolutePath());
-                if (restored != null) { editedBitmap = restored; preview.setImageBitmap(restored); }
+                if (restored != null) { editedBitmap = restored; setPhotoPreview(preview, restored, false); }
             }
-        } else preview.setImageBitmap(editedBitmap);
+        } else setPhotoPreview(preview, editedBitmap, false);
         Bitmap initialComposite = composePhotoLayers();
         if (initialComposite != null) {
             setPhotoPreview(preview, initialComposite, true);
@@ -920,7 +920,7 @@ public class ToolsActivity extends Activity {
         editedBitmap.recycle();
             editedBitmap = next;
         saveImageProject();
-            preview.setImageBitmap(editedBitmap);
+            setPhotoPreview(preview, editedBitmap, false);
         });
         addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
         addButton("Flip vertically", false, () -> transformImage(1, -1, 0));
