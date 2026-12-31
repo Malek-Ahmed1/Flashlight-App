@@ -765,7 +765,7 @@ public class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) ExportAdGate.initialize(this);
+                    if (!MainActivity.this.isFinishing() && !MainActivity.this.isDestroyed()) ExportAdGate.initialize(MainActivity.this);
                 });
             }
         };
