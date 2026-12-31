@@ -52,7 +52,6 @@ public final class LanguageManager {
             case "Record & replay privately": return "تسجيل وتشغيل داخل التطبيق";
             case "Screen Recorder": return "مسجل الشاشة";
             case "Capture your screen": return "تسجيل شاشة الهاتف";
-            case "APP SETTINGS": return "إعدادات التطبيق";
             case "Language  •  English / العربية": return "اللغة • English / العربية";
             case "Settings": return "الإعدادات";
             case "Application language": return "لغة التطبيق";
@@ -80,7 +79,6 @@ public final class LanguageManager {
             case "Video Editor": return "محرر الفيديو";
             case "Choose video": return "اختر فيديو";
             case "Trim video and export MP4": return "قص الفيديو وتصديره MP4";
-            case "Weather": return "الطقس";
             case "Get weather": return "عرض الطقس";
             default: return value;
         }
