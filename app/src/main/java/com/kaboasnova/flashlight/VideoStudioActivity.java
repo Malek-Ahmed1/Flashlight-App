@@ -10,6 +10,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -24,13 +27,19 @@ import android.widget.TextView;
 import android.widget.VideoView;
 import android.widget.Toast;
 
+import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
+import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.ScaleAndRotateTransformation;
+import androidx.media3.effect.StaticOverlaySettings;
+import androidx.media3.effect.TextOverlay;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.Effects;
 import androidx.media3.transformer.Transformer;
 
 import org.json.JSONArray;
@@ -65,6 +74,7 @@ public class VideoStudioActivity extends Activity {
     private LinearLayout trackBlocks;
     private VideoView preview;
     private EditText projectName;
+    private EditText overlayText;
     private TextView timelineSummary;
     private TextView audioLabel;
     private TextView exportStatus;
@@ -80,6 +90,7 @@ public class VideoStudioActivity extends Activity {
         long durationMs;
         long startMs;
         long endMs;
+        int rotationDegrees;
 
         JSONObject toJson() throws Exception {
             JSONObject item = new JSONObject();
@@ -88,6 +99,7 @@ public class VideoStudioActivity extends Activity {
             item.put("duration", durationMs);
             item.put("start", startMs);
             item.put("end", endMs);
+            item.put("rotation", rotationDegrees);
             return item;
         }
     }
@@ -134,6 +146,7 @@ public class VideoStudioActivity extends Activity {
         projectName = new EditText(this);
         projectName.setSingleLine(true);
         projectName.setText("Untitled Project");
+        if (overlayText != null) overlayText.setText("");
         projectName.setTextColor(WHITE);
         projectName.setHintTextColor(MUTED);
         projectName.setHint("Project name");
@@ -159,6 +172,19 @@ public class VideoStudioActivity extends Activity {
         gap(8);
         TextView previewHint = label("Tap a clip in the timeline to preview it here.", 12, MUTED, false);
         content.addView(previewHint, full(-2));
+        gap(14);
+
+        section("TEXT & LOOK");
+        overlayText = new EditText(this);
+        overlayText.setSingleLine(true);
+        overlayText.setTextColor(WHITE);
+        overlayText.setHintTextColor(MUTED);
+        overlayText.setTextSize(14);
+        overlayText.setHint("Optional title text on the exported video");
+        overlayText.setPadding(dp(12), 0, dp(12), 0);
+        overlayText.setBackground(round(CARD_LIGHT, 10));
+        content.addView(overlayText, full(50));
+        content.addView(label("Title is burned into each clip during export; preview currently shows source footage.", 11, MUTED, false), full(-2));
         gap(16);
 
         section("TIMELINE");
@@ -353,6 +379,7 @@ public class VideoStudioActivity extends Activity {
 
             LinearLayout controls = horizontal();
             controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
+            controls.addView(action("Rotate", false, () -> rotateClip(position)), weight(1, 40));
             controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
             controls.addView(action("↓", false, () -> moveClip(position, 1)), weight(1, 40));
             controls.addView(action("Delete", false, () -> removeClip(position)), weight(1, 40));
@@ -430,6 +457,15 @@ public class VideoStudioActivity extends Activity {
         saveSession();
     }
 
+    private void rotateClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        VideoClip clip = clips.get(index);
+        clip.rotationDegrees = (clip.rotationDegrees + 90) % 360;
+        renderTimeline();
+        saveSession();
+        setStatus("Clip " + (index + 1) + " rotation: " + clip.rotationDegrees + "°.");
+    }
+
     private void removeClip(int index) {
         if (index < 0 || index >= clips.size()) return;
         clips.remove(index);
@@ -466,7 +502,29 @@ public class VideoStudioActivity extends Activity {
                                     .setEndPositionMs(clip.endMs)
                                     .build());
                 }
-                videoItems.add(new EditedMediaItem.Builder(mediaBuilder.build()).build());
+                EditedMediaItem.Builder editedBuilder = new EditedMediaItem.Builder(mediaBuilder.build());
+                ArrayList<Effect> clipEffects = new ArrayList<>();
+                if (clip.rotationDegrees != 0) {
+                    clipEffects.add(new ScaleAndRotateTransformation.Builder()
+                            .setRotationDegrees((float) clip.rotationDegrees)
+                            .build());
+                }
+                String title = overlayText == null ? "" : overlayText.getText().toString().trim();
+                if (!title.isEmpty()) {
+                    SpannableString overlay = new SpannableString(title);
+                    overlay.setSpan(new ForegroundColorSpan(Color.WHITE), 0, overlay.length(),
+                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    StaticOverlaySettings overlaySettings = new StaticOverlaySettings.Builder()
+                            .setOverlayFrameAnchor(0f, -0.82f)
+                            .setBackgroundFrameAnchor(0f, -0.82f)
+                            .build();
+                    TextOverlay titleOverlay = TextOverlay.createStaticTextOverlay(overlay, overlaySettings);
+                    clipEffects.add(new OverlayEffect(Collections.singletonList(titleOverlay)));
+                }
+                if (!clipEffects.isEmpty()) {
+                    editedBuilder.setEffects(new Effects(Collections.emptyList(), clipEffects));
+                }
+                videoItems.add(editedBuilder.build());
             }
 
             EditedMediaItemSequence videoSequence =
@@ -573,6 +631,7 @@ public class VideoStudioActivity extends Activity {
         root.put("name", projectName == null ? "Untitled Project" : projectName.getText().toString());
         root.put("audioUri", backgroundAudioUri == null ? JSONObject.NULL : backgroundAudioUri.toString());
         root.put("audioName", backgroundAudioName);
+        root.put("overlayText", overlayText == null ? "" : overlayText.getText().toString());
         JSONArray items = new JSONArray();
         for (VideoClip clip : clips) items.put(clip.toJson());
         root.put("clips", items);
@@ -640,6 +699,7 @@ public class VideoStudioActivity extends Activity {
         String audio = root.optString("audioUri", "");
         backgroundAudioUri = audio.isEmpty() || "null".equals(audio) ? null : Uri.parse(audio);
         backgroundAudioName = root.optString("audioName", "");
+        overlayText.setText(root.optString("overlayText", ""));
         JSONArray items = root.optJSONArray("clips");
         if (items != null) {
             for (int i = 0; i < items.length(); i++) {
@@ -650,6 +710,7 @@ public class VideoStudioActivity extends Activity {
                 clip.durationMs = item.optLong("duration", 0);
                 clip.startMs = item.optLong("start", 0);
                 clip.endMs = item.optLong("end", clip.durationMs);
+                clip.rotationDegrees = item.optInt("rotation", 0);
                 clips.add(clip);
             }
         }
