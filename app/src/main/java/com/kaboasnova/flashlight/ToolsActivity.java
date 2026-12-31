@@ -240,8 +240,8 @@ public class ToolsActivity extends Activity {
                 "Notes", "Auto-save notebook", () -> showNotes());
         addToolRow("Calendar", "Dates & events", () -> showCalendar(),
                 "Weather", "Live city forecast", () -> showWeather());
-        addToolRow("PDF Reader", "Open PDF files", () -> openDocument("pdf"),
-                "Word Reader", "Open DOC / DOCX", () -> openDocument("word"));
+        addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
+                "Word Reader", "Built-in DOCX text reader", () -> openDocument("word"));
         addToolRow("Image Editor", "Rotate & grayscale", () -> showImageEditor(),
                 "Video Editor", "Trim & export MP4", () -> showVideoEditor());
         addButton("Settings  •  Language", false, () -> showSettings());
@@ -716,14 +716,8 @@ public class ToolsActivity extends Activity {
     private void openDocument(String kind) {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType(kind.equals("pdf") ? "application/pdf" : "*/*");
-        if (kind.equals("word")) {
-            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    "application/msword",
-                    "application/vnd.ms-word"
-            });
-        }
+        pick.setType(kind.equals("pdf") ? "application/pdf"
+                : "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
             startActivityForResult(pick, kind.equals("pdf") ? 1401 : 1402);
