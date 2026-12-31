@@ -898,6 +898,7 @@ public class ToolsActivity extends Activity {
         });
         addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
         addButton("Flip vertically", false, () -> transformImage(1, -1, 0));
+        addButton("Resize image", false, () -> resizeImage());
         addButton("Crop to square", false, () -> cropSquare());
         addButton("Crop 16:9 landscape", false, () -> cropToAspect(16f / 9f));
         addButton("Crop 4:3 landscape", false, () -> cropToAspect(4f / 3f));
@@ -1085,6 +1086,36 @@ public class ToolsActivity extends Activity {
         editedBitmap = next;
         saveImageProject();
         showImageEditorWithPreview(next);
+    }
+
+    private void resizeImage() {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(18),dp(8),dp(18),dp(8));
+        EditText width=field(String.valueOf(editedBitmap.getWidth()),false);
+        width.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        EditText height=field(String.valueOf(editedBitmap.getHeight()),false);
+        height.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        fields.addView(text("Width (pixels)",13,WHITE,false),lp(-1,28));
+        fields.addView(width,lp(-1,50));
+        fields.addView(text("Height (pixels)",13,WHITE,false),lp(-1,28));
+        fields.addView(height,lp(-1,50));
+        new AlertDialog.Builder(this).setTitle("Resize image").setView(fields)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Apply",(dialog,which)->{
+                    try {
+                        int w=Integer.parseInt(width.getText().toString().trim());
+                        int h=Integer.parseInt(height.getText().toString().trim());
+                        if(w<1||h<1||w>3000||h>3000||(long)w*h>6000000L)throw new IllegalArgumentException();
+                        pushPhotoUndo();
+                        Bitmap next=Bitmap.createScaledBitmap(editedBitmap,w,h,true);
+                        if(next!=editedBitmap&&!editedBitmap.isRecycled())editedBitmap.recycle();
+                        editedBitmap=next;
+                        saveImageProject();
+                        showImageEditorWithPreview(next);
+                    } catch(Exception e) { toast("Use dimensions up to 3000 pixels and 6 megapixels total."); }
+                }).show();
     }
 
     private void cropSquare() {
