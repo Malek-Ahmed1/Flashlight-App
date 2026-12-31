@@ -99,7 +99,6 @@ public final class LanguageManager {
             case "Boost color": return "تعزيز الألوان";
             case "Enter text to place on image": return "اكتب النص الذي تريد إضافته للصورة";
             case "Add": return "إضافة";
-            case "Record & replay privately": return "تسجيل وتشغيل داخل التطبيق";
             case "Recordings and edited files": return "التسجيلات والملفات المعدلة";
             case "RECORD & IMPORT": return "تسجيل واستيراد";
             case "MY LIBRARY": return "مكتبتي";
