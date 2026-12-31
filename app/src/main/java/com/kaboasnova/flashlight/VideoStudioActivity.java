@@ -572,7 +572,6 @@ public class VideoStudioActivity extends Activity {
         holder.addView(label("Timeline position (seconds)", 12, MUTED, true), full(24));
         EditText timeInput = numberField("0");
         holder.addView(timeInput, full(46));
-        gap(4);
 
         FrameLayout canvas = new FrameLayout(this);
         canvas.setBackgroundColor(Color.BLACK);
@@ -645,7 +644,6 @@ public class VideoStudioActivity extends Activity {
 
         LinearLayout actions = horizontal();
         actions.addView(action("Render Frame", true, renderFrame), weight(1, 44));
-        actions.addView(action("Close", false, () -> {}), weight(1, 44));
         holder.addView(actions, full(46));
 
         AlertDialog dialog = new AlertDialog.Builder(this)
