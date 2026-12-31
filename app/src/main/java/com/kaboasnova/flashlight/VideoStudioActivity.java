@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadataRetriever;
@@ -28,8 +30,11 @@ import android.widget.VideoView;
 import android.widget.Toast;
 
 import androidx.media3.common.Effect;
+import androidx.media3.common.OverlaySettings;
 import androidx.media3.common.MediaItem;
+import androidx.media3.effect.BitmapOverlay;
 import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.TextureOverlay;
 import androidx.media3.effect.ScaleAndRotateTransformation;
 import androidx.media3.effect.StaticOverlaySettings;
 import androidx.media3.effect.TextOverlay;
@@ -60,6 +65,9 @@ public class VideoStudioActivity extends Activity {
     private static final int PICK_VIDEO = 2101;
     private static final int PICK_AUDIO = 2102;
     private static final int SAVE_VIDEO = 2103;
+    private static final int PICK_IMAGE = 2104;
+    private static final int MAX_IMAGE_LAYERS = 8;
+    private static final int MAX_OVERLAY_BITMAP_SIDE = 512;
     private static final int BG = Color.rgb(9, 15, 28);
     private static final int CARD = Color.rgb(20, 31, 50);
     private static final int CARD_LIGHT = Color.rgb(31, 47, 71);
@@ -69,9 +77,13 @@ public class VideoStudioActivity extends Activity {
     private static final int MUTED = Color.rgb(159, 178, 202);
 
     private final ArrayList<VideoClip> clips = new ArrayList<>();
+    private final ArrayList<ImageLayer> imageLayers = new ArrayList<>();
+    private final ArrayList<Bitmap> activeExportBitmaps = new ArrayList<>();
     private LinearLayout content;
     private LinearLayout clipRows;
     private LinearLayout trackBlocks;
+    private LinearLayout imageRows;
+    private LinearLayout imageTrackBlocks;
     private VideoView preview;
     private EditText projectName;
     private EditText overlayText;
@@ -83,6 +95,67 @@ public class VideoStudioActivity extends Activity {
     private File exportedVideo;
     private Transformer transformer;
     private boolean exporting;
+
+    private static class ImageLayer {
+        String uri;
+        String name;
+        long startMs;
+        long endMs;
+        float scale = 0.42f;
+        float anchorX = 0f;
+        float anchorY = -0.72f;
+
+        JSONObject toJson() throws Exception {
+            JSONObject item = new JSONObject();
+            item.put("uri", uri);
+            item.put("name", name);
+            item.put("start", startMs);
+            item.put("end", endMs);
+            item.put("scale", scale);
+            item.put("anchorX", anchorX);
+            item.put("anchorY", anchorY);
+            return item;
+        }
+    }
+
+    private static class PreparedOverlay {
+        final ImageLayer layer;
+        final Bitmap bitmap;
+        final Bitmap transparent;
+        PreparedOverlay(ImageLayer layer, Bitmap bitmap, Bitmap transparent) {
+            this.layer = layer;
+            this.bitmap = bitmap;
+            this.transparent = transparent;
+        }
+    }
+
+    private static class TimedBitmapOverlay extends BitmapOverlay {
+        private final Bitmap visibleBitmap;
+        private final Bitmap hiddenBitmap;
+        private final long startUs;
+        private final long endUs;
+        private final OverlaySettings settings;
+
+        TimedBitmapOverlay(Bitmap visibleBitmap, Bitmap hiddenBitmap, long startUs,
+                           long endUs, OverlaySettings settings) {
+            this.visibleBitmap = visibleBitmap;
+            this.hiddenBitmap = hiddenBitmap;
+            this.startUs = startUs;
+            this.endUs = endUs;
+            this.settings = settings;
+        }
+
+        @Override
+        public Bitmap getBitmap(long presentationTimeUs) {
+            return presentationTimeUs >= startUs && presentationTimeUs < endUs
+                    ? visibleBitmap : hiddenBitmap;
+        }
+
+        @Override
+        public OverlaySettings getOverlaySettings(long presentationTimeUs) {
+            return settings;
+        }
+    }
 
     private static class VideoClip {
         String uri;
@@ -198,13 +271,30 @@ public class VideoStudioActivity extends Activity {
         trackBlocks.setPadding(0, dp(4), 0, dp(8));
         trackScroll.addView(trackBlocks, new HorizontalScrollView.LayoutParams(-2, dp(76)));
         content.addView(trackScroll, full(82));
-        timelineSummary = label("0 clips • 00:00 total", 12, MUTED, false);
-        content.addView(timelineSummary, full(24));
+        gap(4);
+        content.addView(action("+ Add Video Clips", true, this::pickVideos), full(48));
+        gap(14);
+
+        TextView imageTrackTitle = label("IMAGE / OVERLAY TRACK", 12, TEAL, true);
+        content.addView(imageTrackTitle, full(26));
+        HorizontalScrollView imageTrackScroll = new HorizontalScrollView(this);
+        imageTrackScroll.setHorizontalScrollBarEnabled(false);
+        imageTrackBlocks = new LinearLayout(this);
+        imageTrackBlocks.setOrientation(LinearLayout.HORIZONTAL);
+        imageTrackBlocks.setPadding(0, dp(4), 0, dp(8));
+        imageTrackScroll.addView(imageTrackBlocks, new HorizontalScrollView.LayoutParams(-2, dp(76)));
+        content.addView(imageTrackScroll, full(82));
+        imageRows = new LinearLayout(this);
+        imageRows.setOrientation(LinearLayout.VERTICAL);
+        content.addView(imageRows, full(-2));
+        content.addView(label("Each image is an independent layer with its own start/end time, position and size.", 11, MUTED, false), full(-2));
+        gap(6);
+        content.addView(action("+ Add Image Overlays", false, this::pickImages), full(48));
+        timelineSummary = label("0 clips • 0 image layers • 00:00 total", 12, MUTED, false);
+        content.addView(timelineSummary, full(28));
         clipRows = new LinearLayout(this);
         clipRows.setOrientation(LinearLayout.VERTICAL);
         content.addView(clipRows, full(-2));
-        gap(8);
-        content.addView(action("+ Add Video Clips", true, this::pickVideos), full(50));
         gap(16);
 
         section("AUDIO TRACK");
@@ -244,6 +334,19 @@ public class VideoStudioActivity extends Activity {
         startActivityForResult(pick, PICK_AUDIO);
     }
 
+    private void pickImages() {
+        if (imageLayers.size() >= MAX_IMAGE_LAYERS) {
+            toast("This project supports up to " + MAX_IMAGE_LAYERS + " image layers for stable export.");
+            return;
+        }
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, PICK_IMAGE);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -271,6 +374,21 @@ public class VideoStudioActivity extends Activity {
             audioLabel.setText("Background music: " + backgroundAudioName);
             saveSession();
             setStatus("Background music added.");
+        } else if (requestCode == PICK_IMAGE) {
+            int added = 0;
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                    Uri uri = data.getClipData().getItemAt(i).getUri();
+                    if (addImageLayer(uri, data)) added++;
+                }
+            } else if (data.getData() != null && addImageLayer(data.getData(), data)) {
+                added++;
+            }
+            if (added > 0) {
+                renderTimeline();
+                saveSession();
+                setStatus(added + " image layer(s) added.");
+            }
         } else if (requestCode == SAVE_VIDEO && data.getData() != null) {
             copyExportTo(data.getData());
         }
@@ -287,6 +405,23 @@ public class VideoStudioActivity extends Activity {
         clip.endMs = clip.durationMs;
         clips.add(clip);
         previewClip(clips.size() - 1);
+        return true;
+    }
+
+    private boolean addImageLayer(Uri uri, Intent permissionIntent) {
+        if (uri == null) return false;
+        if (imageLayers.size() >= MAX_IMAGE_LAYERS) {
+            toast("Layer limit reached (" + MAX_IMAGE_LAYERS + ").");
+            return false;
+        }
+        keepReadPermission(permissionIntent, uri);
+        ImageLayer layer = new ImageLayer();
+        layer.uri = uri.toString();
+        layer.name = displayName(uri);
+        layer.startMs = 0;
+        long timelineLength = totalTimelineDurationMs();
+        layer.endMs = timelineLength > 0 ? timelineLength : 30000;
+        imageLayers.add(layer);
         return true;
     }
 
@@ -343,7 +478,7 @@ public class VideoStudioActivity extends Activity {
     }
 
     private void renderTimeline() {
-        if (trackBlocks == null || clipRows == null) return;
+        if (trackBlocks == null || clipRows == null || imageTrackBlocks == null || imageRows == null) return;
         trackBlocks.removeAllViews();
         clipRows.removeAllViews();
 
@@ -391,12 +526,145 @@ public class VideoStudioActivity extends Activity {
             clipRows.addView(row, rowParams);
         }
 
-        timelineSummary.setText(clips.size() + " clips  •  " + shortTime(total) + " total");
+        timelineSummary.setText(clips.size() + " clips  •  " + imageLayers.size()
+                + " image layers  •  " + shortTime(total) + " total");
         if (clips.isEmpty()) {
-            TextView empty = label("Your timeline is empty. Add one or more video clips to begin.", 12, MUTED, false);
+            TextView empty = label("Your video track is empty. Add one or more video clips to begin.", 12, MUTED, false);
             empty.setPadding(dp(10), dp(8), dp(10), dp(8));
             clipRows.addView(empty, full(-2));
         }
+        renderImageTrack();
+    }
+
+    private void renderImageTrack() {
+        imageTrackBlocks.removeAllViews();
+        imageRows.removeAllViews();
+        for (int i = 0; i < imageLayers.size(); i++) {
+            final int position = i;
+            ImageLayer layer = imageLayers.get(i);
+            TextView block = label(layer.name + "\\n" + shortTime(layer.startMs)
+                    + "–" + shortTime(layer.endMs), 11, WHITE, true);
+            block.setGravity(Gravity.CENTER);
+            block.setMaxLines(2);
+            block.setBackground(round(i % 2 == 0 ? Color.rgb(75, 62, 112) : Color.rgb(93, 70, 122), 10));
+            LinearLayout.LayoutParams blockParams = new LinearLayout.LayoutParams(dp(130), dp(62));
+            blockParams.setMargins(0, 0, dp(6), 0);
+            imageTrackBlocks.addView(block, blockParams);
+            block.setOnClickListener(v -> editImageLayer(position));
+
+            LinearLayout row = verticalCard();
+            LinearLayout heading = horizontal();
+            LinearLayout nameBox = new LinearLayout(this);
+            nameBox.setOrientation(LinearLayout.VERTICAL);
+            nameBox.addView(label("IMAGE LAYER " + (i + 1), 10, TEAL, true));
+            TextView name = label(layer.name, 13, WHITE, true);
+            name.setMaxLines(1);
+            nameBox.addView(name, full(24));
+            nameBox.addView(label(shortTime(layer.startMs) + " → " + shortTime(layer.endMs)
+                    + "  •  " + Math.round(layer.scale * 100) + "% size", 11, MUTED, false));
+            heading.addView(nameBox, new LinearLayout.LayoutParams(0, -2, 1));
+            heading.addView(action("Edit", false, () -> editImageLayer(position)),
+                    new LinearLayout.LayoutParams(dp(72), dp(40)));
+            row.addView(heading, full(-2));
+
+            LinearLayout controls = horizontal();
+            controls.addView(action("Position", false, () -> chooseImagePosition(position)), weight(1, 40));
+            controls.addView(action("↑", false, () -> moveImageLayer(position, -1)), weight(1, 40));
+            controls.addView(action("↓", false, () -> moveImageLayer(position, 1)), weight(1, 40));
+            controls.addView(action("Delete", false, () -> removeImageLayer(position)), weight(1, 40));
+            row.addView(controls, full(40));
+            LinearLayout.LayoutParams rowParams = full(-2);
+            rowParams.bottomMargin = dp(8);
+            imageRows.addView(row, rowParams);
+        }
+        if (imageLayers.isEmpty()) {
+            TextView empty = label("No image layers yet. Add PNG, JPG or WebP images to this track.", 12, MUTED, false);
+            empty.setPadding(dp(10), dp(8), dp(10), dp(8));
+            imageRows.addView(empty, full(-2));
+        }
+    }
+
+    private void editImageLayer(int index) {
+        if (index < 0 || index >= imageLayers.size()) return;
+        ImageLayer layer = imageLayers.get(index);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText start = numberField(String.format(Locale.US, "%.2f", layer.startMs / 1000.0));
+        EditText end = numberField(String.format(Locale.US, "%.2f", layer.endMs / 1000.0));
+        EditText scale = numberField(String.format(Locale.US, "%.2f", layer.scale));
+        form.addView(label("Start on timeline (seconds)", 12, MUTED, true));
+        form.addView(start, full(48));
+        form.addView(label("End on timeline (seconds)", 12, MUTED, true));
+        form.addView(end, full(48));
+        form.addView(label("Scale (0.10–1.50)", 12, MUTED, true));
+        form.addView(scale, full(48));
+        new AlertDialog.Builder(this)
+                .setTitle("Edit Image Layer")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (dialog, which) -> {
+                    try {
+                        double a = Double.parseDouble(start.getText().toString().trim());
+                        double b = Double.parseDouble(end.getText().toString().trim());
+                        double sc = Double.parseDouble(scale.getText().toString().trim());
+                        if (a < 0 || b <= a || sc < 0.10 || sc > 1.50) throw new IllegalArgumentException();
+                        layer.startMs = (long) (a * 1000);
+                        layer.endMs = (long) (b * 1000);
+                        layer.scale = (float) sc;
+                        renderTimeline();
+                        saveSession();
+                        setStatus("Image layer timing and size updated.");
+                    } catch (Exception e) {
+                        toast("Enter valid times and a scale between 0.10 and 1.50.");
+                    }
+                }).show();
+    }
+
+    private void chooseImagePosition(int index) {
+        if (index < 0 || index >= imageLayers.size()) return;
+        final String[] names = {"Top left", "Top center", "Top right", "Center left",
+                "Center", "Center right", "Bottom left", "Bottom center", "Bottom right"};
+        final float[][] anchors = {
+                {-0.78f, 0.78f}, {0f, 0.78f}, {0.78f, 0.78f},
+                {-0.78f, 0f}, {0f, 0f}, {0.78f, 0f},
+                {-0.78f, -0.78f}, {0f, -0.78f}, {0.78f, -0.78f}
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Overlay Position")
+                .setItems(names, (dialog, which) -> {
+                    ImageLayer layer = imageLayers.get(index);
+                    layer.anchorX = anchors[which][0];
+                    layer.anchorY = anchors[which][1];
+                    renderTimeline();
+                    saveSession();
+                    setStatus("Image position changed to " + names[which] + ".");
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void moveImageLayer(int index, int direction) {
+        int target = index + direction;
+        if (index < 0 || target < 0 || target >= imageLayers.size()) return;
+        Collections.swap(imageLayers, index, target);
+        renderTimeline();
+        saveSession();
+    }
+
+    private void removeImageLayer(int index) {
+        if (index < 0 || index >= imageLayers.size()) return;
+        imageLayers.remove(index);
+        renderTimeline();
+        saveSession();
+        setStatus("Image layer removed.");
+    }
+
+    private long totalTimelineDurationMs() {
+        long total = 0;
+        for (VideoClip clip : clips) {
+            long length = clip.endMs > clip.startMs ? clip.endMs - clip.startMs : clip.durationMs;
+            if (length > 0) total += length;
+        }
+        return total;
     }
 
     private void trimClip(int index) {
@@ -494,6 +762,41 @@ public class VideoStudioActivity extends Activity {
         saveSession();
     }
 
+    private Bitmap decodeImageForExport(ImageLayer layer) throws Exception {
+        Uri uri = Uri.parse(layer.uri);
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new Exception("Cannot open image: " + layer.name);
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new Exception("Unsupported image: " + layer.name);
+        }
+        int sample = 1;
+        while ((bounds.outWidth / sample > MAX_OVERLAY_BITMAP_SIDE
+                || bounds.outHeight / sample > MAX_OVERLAY_BITMAP_SIDE) && sample < 128) {
+            sample *= 2;
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        options.inScaled = false;
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new Exception("Cannot reopen image: " + layer.name);
+            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) throw new Exception("Could not decode image: " + layer.name);
+            return bitmap;
+        }
+    }
+
+    private void clearActiveExportBitmaps() {
+        for (Bitmap bitmap : activeExportBitmaps) {
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        activeExportBitmaps.clear();
+    }
+
     private void exportTimeline() {
         if (exporting) {
             toast("An export is already running.");
@@ -504,7 +807,19 @@ public class VideoStudioActivity extends Activity {
             return;
         }
         try {
+            clearActiveExportBitmaps();
+            ArrayList<PreparedOverlay> preparedOverlays = new ArrayList<>();
+            for (ImageLayer layer : imageLayers) {
+                Bitmap bitmap = decodeImageForExport(layer);
+                Bitmap transparent = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
+                transparent.eraseColor(Color.TRANSPARENT);
+                activeExportBitmaps.add(bitmap);
+                activeExportBitmaps.add(transparent);
+                preparedOverlays.add(new PreparedOverlay(layer, bitmap, transparent));
+            }
+
             ArrayList<EditedMediaItem> videoItems = new ArrayList<>();
+            long clipTimelineStartMs = 0;
             for (VideoClip clip : clips) {
                 MediaItem.Builder mediaBuilder = new MediaItem.Builder().setUri(Uri.parse(clip.uri));
                 if (clip.durationMs > 0 && clip.endMs > clip.startMs) {
@@ -522,18 +837,45 @@ public class VideoStudioActivity extends Activity {
                             .setRotationDegrees((float) clip.rotationDegrees)
                             .build());
                 }
-                String title = overlayText == null ? "" : overlayText.getText().toString().trim();
-                if (!title.isEmpty()) {
-                    SpannableString overlay = new SpannableString(title);
-                    overlay.setSpan(new ForegroundColorSpan(Color.WHITE), 0, overlay.length(),
-                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    StaticOverlaySettings overlaySettings = new StaticOverlaySettings.Builder()
-                            .setOverlayFrameAnchor(0f, -0.82f)
-                            .setBackgroundFrameAnchor(0f, -0.82f)
-                            .build();
-                    TextOverlay titleOverlay = TextOverlay.createStaticTextOverlay(overlay, overlaySettings);
-                    clipEffects.add(new OverlayEffect(Collections.singletonList(titleOverlay)));
+
+                long clipLengthMs = clip.endMs > clip.startMs
+                        ? clip.endMs - clip.startMs : clip.durationMs;
+                if (clipLengthMs > 0) {
+                    long clipTimelineEndMs = clipTimelineStartMs + clipLengthMs;
+                    ArrayList<TextureOverlay> frameOverlays = new ArrayList<>();
+                    for (PreparedOverlay prepared : preparedOverlays) {
+                        ImageLayer layer = prepared.layer;
+                        long visibleStartMs = Math.max(layer.startMs, clipTimelineStartMs);
+                        long visibleEndMs = Math.min(layer.endMs, clipTimelineEndMs);
+                        if (visibleEndMs <= visibleStartMs) continue;
+                        StaticOverlaySettings imageSettings = new StaticOverlaySettings.Builder()
+                                .setBackgroundFrameAnchor(layer.anchorX, layer.anchorY)
+                                .setScale(layer.scale, layer.scale)
+                                .build();
+                        frameOverlays.add(new TimedBitmapOverlay(
+                                prepared.bitmap, prepared.transparent,
+                                (visibleStartMs - clipTimelineStartMs) * 1000,
+                                (visibleEndMs - clipTimelineStartMs) * 1000,
+                                imageSettings));
+                    }
+
+                    String title = overlayText == null ? "" : overlayText.getText().toString().trim();
+                    if (!title.isEmpty()) {
+                        SpannableString overlay = new SpannableString(title);
+                        overlay.setSpan(new ForegroundColorSpan(Color.WHITE), 0, overlay.length(),
+                                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        StaticOverlaySettings titleSettings = new StaticOverlaySettings.Builder()
+                                .setOverlayFrameAnchor(0f, -0.82f)
+                                .setBackgroundFrameAnchor(0f, -0.82f)
+                                .build();
+                        frameOverlays.add(TextOverlay.createStaticTextOverlay(overlay, titleSettings));
+                    }
+                    if (!frameOverlays.isEmpty()) {
+                        clipEffects.add(new OverlayEffect(frameOverlays));
+                    }
+                    clipTimelineStartMs = clipTimelineEndMs;
                 }
+
                 if (!clipEffects.isEmpty()) {
                     editedBuilder.setEffects(new Effects(Collections.emptyList(), clipEffects));
                 }
@@ -567,6 +909,8 @@ public class VideoStudioActivity extends Activity {
                         @Override
                         public void onCompleted(Composition exportedComposition, ExportResult result) {
                             exporting = false;
+                            transformer = null;
+                            clearActiveExportBitmaps();
                             setStatus("Export complete. Save the MP4 to your phone below.");
                             content.addView(action("Save MP4 to Phone", true, VideoStudioActivity.this::chooseExportDestination),
                                     full(52));
@@ -576,6 +920,8 @@ public class VideoStudioActivity extends Activity {
                         @Override
                         public void onError(Composition failedComposition, ExportResult result, ExportException exception) {
                             exporting = false;
+                            transformer = null;
+                            clearActiveExportBitmaps();
                             setStatus("Export failed: " + exception.getErrorCodeName());
                             if (exportedVideo != null && exportedVideo.exists()) exportedVideo.delete();
                             toast("Export failed. Try compatible source videos or shorter clips.");
@@ -585,6 +931,8 @@ public class VideoStudioActivity extends Activity {
             transformer.start(composition, exportedVideo.getAbsolutePath());
         } catch (Exception e) {
             exporting = false;
+            transformer = null;
+            clearActiveExportBitmaps();
             setStatus("Could not start export: " + e.getMessage());
             toast("Could not create the MP4 export.");
         }
@@ -648,6 +996,9 @@ public class VideoStudioActivity extends Activity {
         JSONArray items = new JSONArray();
         for (VideoClip clip : clips) items.put(clip.toJson());
         root.put("clips", items);
+        JSONArray overlays = new JSONArray();
+        for (ImageLayer layer : imageLayers) overlays.put(layer.toJson());
+        root.put("imageLayers", overlays);
         root.put("updated", System.currentTimeMillis());
         return root;
     }
@@ -728,6 +1079,22 @@ public class VideoStudioActivity extends Activity {
                 clips.add(clip);
             }
         }
+        imageLayers.clear();
+        JSONArray savedLayers = root.optJSONArray("imageLayers");
+        if (savedLayers != null) {
+            for (int i = 0; i < savedLayers.length() && imageLayers.size() < MAX_IMAGE_LAYERS; i++) {
+                JSONObject item = savedLayers.getJSONObject(i);
+                ImageLayer layer = new ImageLayer();
+                layer.uri = item.getString("uri");
+                layer.name = item.optString("name", "Image overlay");
+                layer.startMs = Math.max(0, item.optLong("start", 0));
+                layer.endMs = Math.max(layer.startMs + 1, item.optLong("end", 30000));
+                layer.scale = Math.max(0.10f, Math.min(1.50f, item.optDouble("scale", 0.42)));
+                layer.anchorX = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorX", 0f)));
+                layer.anchorY = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorY", -0.72f)));
+                imageLayers.add(layer);
+            }
+        }
         audioLabel.setText(backgroundAudioUri == null
                 ? "No background music added." : "Background music: " + backgroundAudioName);
         renderTimeline();
@@ -740,6 +1107,7 @@ public class VideoStudioActivity extends Activity {
             return;
         }
         clips.clear();
+        imageLayers.clear();
         backgroundAudioUri = null;
         backgroundAudioName = "";
         projectName.setText("Untitled Project");
