@@ -53,11 +53,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.startapp.sdk.adsbase.Ad;
-import com.startapp.sdk.adsbase.StartAppAd;
-import com.startapp.sdk.adsbase.StartAppSDK;
-import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
-import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 
 public class MainActivity extends Activity {
     private static final String TAG = "FlashlightAds";
@@ -69,12 +64,6 @@ public class MainActivity extends Activity {
     private CameraManager cameraManager;
     private String cameraId;
     private boolean isTorchOn = false;
-
-    private boolean sdkInitialized = false;
-    private boolean sdkInitializing = false;
-    private boolean interstitialLoading = false;
-    private StartAppAd interstitialAd;
-    private long lastAdShownAt = 0L;
 
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -776,10 +765,7 @@ public class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()
-                            && sdkInitialized && interstitialAd == null && !interstitialLoading) {
-                        loadInterstitialAd();
-                    }
+                    if (!isFinishing() && !isDestroyed()) ExportAdGate.initialize(this);
                 });
             }
         };
@@ -991,7 +977,6 @@ public class MainActivity extends Activity {
             audioRecorder = null;
             audioRecording = false;
         }
-        interstitialAd = null;
         if (audioPlayer != null) {
             try { audioPlayer.release(); } catch (Exception ignored) { }
             audioPlayer = null;
