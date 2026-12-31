@@ -231,7 +231,7 @@ public class PdfReaderActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/pdf");
         intent.putExtra(Intent.EXTRA_TITLE,"annotated-document.pdf");
-        startActivityForResult(intent,CREATE_ANNOTATED_PDF);
+        ExportAdGate.showThen(this, () -> startActivityForResult(intent,CREATE_ANNOTATED_PDF));
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
