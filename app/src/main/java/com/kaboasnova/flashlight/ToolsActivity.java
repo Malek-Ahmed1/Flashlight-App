@@ -814,6 +814,7 @@ public class ToolsActivity extends Activity {
             canvas.drawBitmap(editedBitmap, 0, 0, paint);
             editedBitmap.recycle();
             editedBitmap = next;
+        saveImageProject();
             preview.setImageBitmap(editedBitmap);
         });
         addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
@@ -881,6 +882,7 @@ public class ToolsActivity extends Activity {
                     }
                     if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
                     editedBitmap.recycle(); editedBitmap=next;
+        saveImageProject();
                     showImageEditorWithPreview(next);
                 }).show();
     }
@@ -893,6 +895,7 @@ public class ToolsActivity extends Activity {
         Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), matrix, true);
         editedBitmap.recycle();
         editedBitmap = next;
+        saveImageProject();
         showImageEditorWithPreview(next);
     }
 
@@ -904,6 +907,7 @@ public class ToolsActivity extends Activity {
         Bitmap next = Bitmap.createBitmap(editedBitmap, left, top, side, side);
         editedBitmap.recycle();
         editedBitmap = next;
+        saveImageProject();
         showImageEditorWithPreview(next);
     }
 
@@ -919,6 +923,7 @@ public class ToolsActivity extends Activity {
         canvas.drawBitmap(editedBitmap, 0, 0, paint);
         editedBitmap.recycle();
         editedBitmap = next;
+        saveImageProject();
         showImageEditorWithPreview(next);
     }
 
