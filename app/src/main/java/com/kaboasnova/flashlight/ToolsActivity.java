@@ -919,6 +919,7 @@ public class ToolsActivity extends Activity {
         });
         addButton("Add text overlay", true, () -> addTextOverlay());
         addButton("Draw / add signature", false, () -> drawOnImage());
+        addButton("Blend another image layer", false, () -> choosePhotoLayer());
         addButton("Undo last edit", false, () -> undoPhotoEdit());
         addButton("Redo edit", false, () -> redoPhotoEdit());
         addButton("Export as JPEG", true, () -> startImageExport(false));
@@ -995,6 +996,59 @@ public class ToolsActivity extends Activity {
         editedBitmap.recycle(); editedBitmap=next;
         saveImageProject();
         showImageEditorWithPreview(next);
+    }
+
+    private void choosePhotoLayer() {
+        if(editedBitmap==null){toast("Choose a base image first.");return;}
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("image/*");
+        startActivityForResult(pick,1503);
+    }
+
+    private void showPhotoLayerOptions(Bitmap layer) {
+        if(layer==null||layer.isRecycled())return;
+        LinearLayout controls=new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(dp(18),dp(8),dp(18),dp(8));
+        TextView opacityLabel=text("Layer opacity: 75%",13,WHITE,false);
+        SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(75);
+        TextView sizeLabel=text("Layer size: 60%",13,WHITE,false);
+        SeekBar size=new SeekBar(this);size.setMax(75);size.setProgress(45);
+        controls.addView(opacityLabel,lp(-1,30));controls.addView(opacity,lp(-1,48));
+        controls.addView(sizeLabel,lp(-1,30));controls.addView(size,lp(-1,48));
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean user){opacityLabel.setText("Layer opacity: "+value+"%");}
+            public void onStartTrackingTouch(SeekBar bar){} public void onStopTrackingTouch(SeekBar bar){}
+        });
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean user){sizeLabel.setText("Layer size: "+(25+value)+"%");}
+            public void onStartTrackingTouch(SeekBar bar){} public void onStopTrackingTouch(SeekBar bar){}
+        });
+        new AlertDialog.Builder(this).setTitle("Image layer settings").setView(controls)
+                .setNegativeButton("Cancel",(dialog,which)->{if(!layer.isRecycled())layer.recycle();})
+                .setPositiveButton("Merge layer",(dialog,which)->{
+                    try {
+                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
+                        Canvas canvas=new Canvas(next);
+                        float scale=(25+size.getProgress())/100f;
+                        float maxWidth=next.getWidth()*scale;
+                        float maxHeight=next.getHeight()*scale;
+                        float ratio=Math.min(maxWidth/layer.getWidth(),maxHeight/layer.getHeight());
+                        float drawWidth=layer.getWidth()*ratio;
+                        float drawHeight=layer.getHeight()*ratio;
+                        float left=(next.getWidth()-drawWidth)/2f;
+                        float top=(next.getHeight()-drawHeight)/2f;
+                        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+                        paint.setAlpha(opacity.getProgress()*255/100);
+                        canvas.drawBitmap(layer,null,new android.graphics.RectF(left,top,left+drawWidth,top+drawHeight),paint);
+                        pushPhotoUndo();
+                        if(!editedBitmap.isRecycled())editedBitmap.recycle();
+                        editedBitmap=next;
+                        saveImageProject();
+                        showImageEditorWithPreview(next);
+                    }catch(Exception e){toast("Could not merge image layer.");}
+                    finally{if(!layer.isRecycled())layer.recycle();}
+                }).show();
     }
 
     private void drawOnImage() {
@@ -1410,7 +1464,17 @@ public class ToolsActivity extends Activity {
                     runOnUiThread(() -> toast("Could not load this image."));
                 }
             }).start();
-        } else if (requestCode == 1502) saveEditedImage(uri, "image/png".equals(getContentResolver().getType(uri)));
+        } else if (requestCode == 1502) saveEditedImage(uri, "image/png".equals(getContentResolver().getType(uri))); else if (requestCode == 1503) {
+            toast("Loading image layer...");
+            new Thread(() -> {
+                try {
+                    Bitmap loaded=loadSmallBitmap(uri);
+                    runOnUiThread(() -> showPhotoLayerOptions(loaded));
+                } catch(Exception e) {
+                    runOnUiThread(() -> toast("Could not load this image layer."));
+                }
+            },"photo-layer-load").start();
+        }
         else if (requestCode == 1601) {
             videoUri = uri;
             if (videoPreview != null) {
