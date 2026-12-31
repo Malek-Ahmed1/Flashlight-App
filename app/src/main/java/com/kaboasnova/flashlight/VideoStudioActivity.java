@@ -325,7 +325,7 @@ public class VideoStudioActivity extends Activity {
         overlayText.setPadding(dp(12), 0, dp(12), 0);
         overlayText.setBackground(round(CARD_LIGHT, 10));
         content.addView(overlayText, full(50));
-        content.addView(label("Title is burned into each clip during export; preview currently shows source footage.", 11, MUTED, false), full(-2));
+        content.addView(label("Preview shows a source frame with active image and text overlays. Audio is included in the exported video.", 11, MUTED, false), full(-2));
         gap(16);
 
         section("TIMELINE");
