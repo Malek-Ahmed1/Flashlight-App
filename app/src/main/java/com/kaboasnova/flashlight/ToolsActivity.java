@@ -1,0 +1,803 @@
+package com.kaboasnova.flashlight;
+
+import android.app.Activity;
+import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.CalendarContract;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.Transformer;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+
+@UnstableApi
+public class ToolsActivity extends Activity {
+    private static final int BG = Color.rgb(10, 16, 29);
+    private static final int PANEL = Color.rgb(22, 32, 51);
+    private static final int PANEL2 = Color.rgb(29, 43, 66);
+    private static final int ACCENT = Color.rgb(83, 184, 255);
+    private static final int MINT = Color.rgb(64, 211, 180);
+    private static final int WHITE = Color.rgb(242, 247, 255);
+    private static final int MUTED = Color.rgb(164, 180, 201);
+
+    private LinearLayout page;
+    private LinearLayout body;
+    private String currentTool = "home";
+    private final String prefsName = "kaboas_nova_tools";
+    private Bitmap editedBitmap;
+    private Uri imageUri;
+    private Uri videoUri;
+    private File videoOutput;
+    private Transformer transformer;
+    private boolean exporting = false;
+    private EditText calculatorDisplay;
+    private String expression = "";
+    private TextView weatherResult;
+    private EditText weatherCity;
+    private EditText videoStart;
+    private EditText videoEnd;
+    private TextView videoStatus;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        showHome();
+    }
+
+    private int dp(float n) {
+        return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private LinearLayout.LayoutParams lp(int w, int h) {
+        return new LinearLayout.LayoutParams(w < 0 ? w : dp(w), h < 0 ? h : dp(h));
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        return t;
+    }
+
+    private Button button(String value, boolean primary) {
+        Button b = new Button(this);
+        b.setText(value);
+        b.setTextSize(14);
+        b.setAllCaps(false);
+        b.setTextColor(WHITE);
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setMinHeight(dp(48));
+        b.setBackground(shape(primary ? Color.rgb(26, 111, 153) : PANEL2, 16));
+        return b;
+    }
+
+    private EditText field(String hint, boolean multiline) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(MUTED);
+        e.setTextColor(WHITE);
+        e.setTextSize(16);
+        e.setSingleLine(!multiline);
+        e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        e.setBackground(shape(PANEL2, 14));
+        if (multiline) {
+            e.setGravity(Gravity.TOP | Gravity.START);
+            e.setMinLines(7);
+        }
+        return e;
+    }
+
+    private void gap(int height) {
+        View v = new View(this);
+        body.addView(v, lp(1, height));
+    }
+
+    private void addLabel(String value) {
+        TextView t = text(value, 14, MUTED, false);
+        body.addView(t, lp(-1, -2));
+        gap(6);
+    }
+
+    private void addButton(String value, boolean primary, Runnable action) {
+        Button b = button(value, primary);
+        body.addView(b, lp(-1, 52));
+        b.setOnClickListener(v -> action.run());
+        gap(10);
+    }
+
+    private void startPage(String title) {
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(10), dp(18), dp(12));
+        page.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button back = button("‹", false);
+        back.setTextSize(25);
+        header.addView(back, lp(52, 48));
+        back.setOnClickListener(v -> showHome());
+
+        TextView heading = text(title, 20, WHITE, true);
+        heading.setPadding(dp(12), 0, 0, 0);
+        header.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
+        page.addView(header, lp(-1, 54));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, dp(12), 0, dp(24));
+        scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(page);
+    }
+
+    private void addToolRow(String title1, String desc1, Runnable action1,
+                            String title2, String desc2, Runnable action2) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        body.addView(row, lp(-1, 112));
+
+        Button one = toolCard(title1, desc1);
+        Button two = toolCard(title2, desc2);
+        row.addView(one, new LinearLayout.LayoutParams(0, -1, 1));
+        View spacer = new View(this);
+        row.addView(spacer, lp(10, 1));
+        row.addView(two, new LinearLayout.LayoutParams(0, -1, 1));
+        one.setOnClickListener(v -> action1.run());
+        two.setOnClickListener(v -> action2.run());
+        gap(10);
+    }
+
+    private Button toolCard(String title, String desc) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setGravity(Gravity.CENTER);
+        b.setText(title + "\n" + desc);
+        b.setTextSize(14);
+        b.setTextColor(WHITE);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setPadding(dp(6), dp(8), dp(6), dp(8));
+        b.setBackground(shape(PANEL, 18));
+        return b;
+    }
+
+    private void showHome() {
+        currentTool = "home";
+        startPage("KABOAS NOVA  •  TOOLS");
+        TextView intro = text("Your everyday workspace", 22, WHITE, true);
+        body.addView(intro, lp(-1, 42));
+        TextView sub = text("Useful tools in separate, lightweight screens.", 13, MUTED, false);
+        body.addView(sub, lp(-1, 28));
+        gap(14);
+
+        addToolRow("Calculator", "Fast & simple", () -> showCalculator(),
+                "Notes", "Auto-save notebook", () -> showNotes());
+        addToolRow("Calendar", "Dates & events", () -> showCalendar(),
+                "Weather", "Live city forecast", () -> showWeather());
+        addToolRow("PDF Reader", "Open PDF files", () -> openDocument("pdf"),
+                "Word Reader", "Open DOC / DOCX", () -> openDocument("word"));
+        addToolRow("Image Editor", "Rotate & grayscale", () -> showImageEditor(),
+                "Video Editor", "Trim & export MP4", () -> showVideoEditor());
+
+        TextView foot = text("Files stay on your phone. Weather needs internet.", 12, MUTED, false);
+        body.addView(foot, lp(-1, 42));
+    }
+
+    // ---------------- Calculator ----------------
+
+    private void showCalculator() {
+        currentTool = "calculator";
+        expression = "";
+        startPage("Calculator");
+        calculatorDisplay = field("0", false);
+        calculatorDisplay.setTextSize(26);
+        calculatorDisplay.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        calculatorDisplay.setFocusable(false);
+        body.addView(calculatorDisplay, lp(-1, 74));
+        gap(14);
+
+        String[][] keys = {
+                {"7", "8", "9", "÷"},
+                {"4", "5", "6", "×"},
+                {"1", "2", "3", "−"},
+                {"0", ".", "(", "+"},
+                {"%", ")", "⌫", "C"},
+                {"="}
+        };
+        for (String[] line : keys) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            body.addView(row, lp(-1, 58));
+            for (String key : line) {
+                Button b = button(key, key.equals("="));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(52), 1);
+                p.setMargins(dp(3), dp(3), dp(3), dp(3));
+                row.addView(b, p);
+                b.setOnClickListener(v -> calculatorKey(key));
+            }
+        }
+        gap(8);
+        addLabel("Supports +, −, ×, ÷, %, decimals and parentheses.");
+    }
+
+    private void calculatorKey(String key) {
+        if (key.equals("C")) {
+            expression = "";
+        } else if (key.equals("⌫")) {
+            if (!expression.isEmpty()) expression = expression.substring(0, expression.length() - 1);
+        } else if (key.equals("=")) {
+            try {
+                double value = new ExpressionParser(expression).parse();
+                if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException();
+                String out = String.format(Locale.US, "%.8f", value);
+                out = out.replaceAll("0+$", "").replaceAll("\\\\.$", "");
+                expression = out;
+            } catch (Exception e) {
+                calculatorDisplay.setText("Invalid expression");
+                expression = "";
+                return;
+            }
+        } else {
+            if (expression.length() < 70) expression += key;
+        }
+        calculatorDisplay.setText(expression.isEmpty() ? "0" : expression);
+    }
+
+    private static class ExpressionParser {
+        private final String s;
+        private int pos = 0;
+
+        ExpressionParser(String source) {
+            s = source.replace("×", "*").replace("÷", "/").replace("−", "-").replace(" ", "");
+        }
+
+        double parse() {
+            if (s.isEmpty()) throw new IllegalArgumentException();
+            double v = expression();
+            if (pos != s.length()) throw new IllegalArgumentException();
+            return v;
+        }
+
+        double expression() {
+            double v = term();
+            while (pos < s.length()) {
+                char c = s.charAt(pos);
+                if (c == '+') { pos++; v += term(); }
+                else if (c == '-') { pos++; v -= term(); }
+                else break;
+            }
+            return v;
+        }
+
+        double term() {
+            double v = factor();
+            while (pos < s.length()) {
+                char c = s.charAt(pos);
+                if (c == '*') { pos++; v *= factor(); }
+                else if (c == '/') {
+                    pos++;
+                    double d = factor();
+                    if (d == 0) throw new ArithmeticException();
+                    v /= d;
+                } else if (c == '%') { pos++; v %= factor(); }
+                else break;
+            }
+            return v;
+        }
+
+        double factor() {
+            if (pos >= s.length()) throw new IllegalArgumentException();
+            char c = s.charAt(pos);
+            if (c == '+') { pos++; return factor(); }
+            if (c == '-') { pos++; return -factor(); }
+            if (c == '(') {
+                pos++;
+                double v = expression();
+                if (pos >= s.length() || s.charAt(pos++) != ')') throw new IllegalArgumentException();
+                return v;
+            }
+            int start = pos;
+            boolean dot = false;
+            while (pos < s.length()) {
+                char n = s.charAt(pos);
+                if (n >= '0' && n <= '9') pos++;
+                else if (n == '.' && !dot) { dot = true; pos++; }
+                else break;
+            }
+            if (start == pos) throw new IllegalArgumentException();
+            return Double.parseDouble(s.substring(start, pos));
+        }
+    }
+
+    // ---------------- Notes ----------------
+
+    private void showNotes() {
+        currentTool = "notes";
+        startPage("Notes");
+        addLabel("Your note is saved automatically on this phone.");
+        EditText note = field("Write your notes here...", true);
+        note.setText(getSharedPreferences(prefsName, MODE_PRIVATE).getString("main_note", ""));
+        body.addView(note, lp(-1, 260));
+        TextView saved = text("Auto-save is on", 12, MINT, false);
+        body.addView(saved, lp(-1, 38));
+        note.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                getSharedPreferences(prefsName, MODE_PRIVATE).edit().putString("main_note", s.toString()).apply();
+                saved.setText("Saved • " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+            }
+            public void afterTextChanged(android.text.Editable e) {}
+        });
+        addButton("Clear note", false, () -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Clear note?")
+                .setMessage("This will erase the saved note on this phone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear", (d, w) -> note.setText(""))
+                .show());
+    }
+
+    // ---------------- Calendar ----------------
+
+    private void showCalendar() {
+        currentTool = "calendar";
+        startPage("Calendar & Events");
+        final Calendar selected = Calendar.getInstance();
+        TextView dateText = text("", 18, WHITE, true);
+        updateDateLabel(dateText, selected);
+        body.addView(dateText, lp(-1, 54));
+        addButton("Choose date", true, () -> {
+            DatePickerDialog picker = new DatePickerDialog(this,
+                    (view, year, month, day) -> {
+                        selected.set(year, month, day, 9, 0, 0);
+                        selected.set(Calendar.MILLISECOND, 0);
+                        updateDateLabel(dateText, selected);
+                    },
+                    selected.get(Calendar.YEAR), selected.get(Calendar.MONTH),
+                    selected.get(Calendar.DAY_OF_MONTH));
+            picker.show();
+        });
+        addLabel("Event title");
+        EditText title = field("e.g. Study session", false);
+        body.addView(title, lp(-1, 54));
+        gap(12);
+        addButton("Add event to phone calendar", true, () -> {
+            long begin = selected.getTimeInMillis();
+            Intent intent = new Intent(Intent.ACTION_INSERT);
+            intent.setData(CalendarContract.Events.CONTENT_URI);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 60L * 60L * 1000L);
+            intent.putExtra(CalendarContract.Events.TITLE,
+                    title.getText().toString().trim().isEmpty() ? "Kaboas Nova event" : title.getText().toString().trim());
+            try { startActivity(intent); }
+            catch (Exception e) { toast("No calendar app was found."); }
+        });
+        addLabel("Events are created in the calendar app installed on your phone.");
+    }
+
+    private void updateDateLabel(TextView view, Calendar c) {
+        view.setText(new SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(c.getTime()));
+    }
+
+    // ---------------- Weather ----------------
+
+    private void showWeather() {
+        currentTool = "weather";
+        startPage("Weather");
+        addLabel("Enter a city to get its current weather. Internet is required.");
+        weatherCity = field("City name", false);
+        weatherCity.setText("Alexandria");
+        body.addView(weatherCity, lp(-1, 54));
+        gap(10);
+        addButton("Get weather", true, () -> fetchWeather());
+        weatherResult = text("Weather details will appear here.", 16, WHITE, false);
+        weatherResult.setGravity(Gravity.CENTER);
+        weatherResult.setPadding(dp(8), dp(18), dp(8), dp(18));
+        weatherResult.setBackground(shape(PANEL, 18));
+        body.addView(weatherResult, lp(-1, 180));
+        gap(8);
+        addLabel("Weather data by Open-Meteo. No account or API key required.");
+    }
+
+    private void fetchWeather() {
+        final String city = weatherCity.getText().toString().trim();
+        if (city.isEmpty()) { toast("Enter a city name."); return; }
+        weatherResult.setText("Loading weather...");
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String q = URLEncoder.encode(city, "UTF-8");
+                JSONObject geo = requestJson("https://geocoding-api.open-meteo.com/v1/search?name=" + q + "&count=1&language=en&format=json");
+                JSONArray results = geo.optJSONArray("results");
+                if (results == null || results.length() == 0) throw new Exception("City not found.");
+                JSONObject place = results.getJSONObject(0);
+                double lat = place.getDouble("latitude");
+                double lon = place.getDouble("longitude");
+                String name = place.optString("name", city);
+                String country = place.optString("country", "");
+                JSONObject forecast = requestJson("https://api.open-meteo.com/v1/forecast?latitude=" + lat
+                        + "&longitude=" + lon
+                        + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"
+                        + "&timezone=auto");
+                JSONObject current = forecast.getJSONObject("current");
+                String report = name + (country.isEmpty() ? "" : ", " + country)
+                        + "\n\n" + weatherDescription(current.optInt("weather_code"))
+                        + "\nTemperature: " + current.optDouble("temperature_2m") + " °C"
+                        + "\nFeels like: " + current.optDouble("apparent_temperature") + " °C"
+                        + "\nHumidity: " + current.optInt("relative_humidity_2m") + "%"
+                        + "\nWind: " + current.optDouble("wind_speed_10m") + " km/h";
+                runOnUiThread(() -> { if (weatherResult != null) weatherResult.setText(report); });
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Could not load weather." : e.getMessage();
+                runOnUiThread(() -> { if (weatherResult != null) weatherResult.setText(message); });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private JSONObject requestJson(String address) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        c.setConnectTimeout(9000);
+        c.setReadTimeout(9000);
+        c.setRequestProperty("User-Agent", "KaboasNova/1.3");
+        try (InputStream in = c.getInputStream();
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+            StringBuilder out = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) out.append(line);
+            return new JSONObject(out.toString());
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private String weatherDescription(int code) {
+        if (code == 0) return "Clear sky";
+        if (code <= 3) return code == 1 ? "Mainly clear" : (code == 2 ? "Partly cloudy" : "Cloudy");
+        if (code == 45 || code == 48) return "Fog";
+        if (code >= 51 && code <= 57) return "Drizzle";
+        if (code >= 61 && code <= 67) return "Rain";
+        if (code >= 71 && code <= 77) return "Snow";
+        if (code >= 80 && code <= 82) return "Rain showers";
+        if (code >= 95) return "Thunderstorm";
+        return "Weather conditions";
+    }
+
+    // ---------------- PDF / Word ----------------
+
+    private void openDocument(String kind) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType(kind.equals("pdf") ? "application/pdf" : "*/*");
+        if (kind.equals("word")) {
+            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/msword",
+                    "application/vnd.ms-word"
+            });
+        }
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, kind.equals("pdf") ? 1401 : 1402);
+        } catch (Exception e) {
+            toast("No file picker is available.");
+        }
+    }
+
+    private void openSelectedDocument(Uri uri, String type) {
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(uri, type);
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(view, "Open file"));
+        } catch (Exception e) {
+            toast("Install a PDF or Office reader to open this file.");
+        }
+    }
+
+    // ---------------- Image editor ----------------
+
+    private void showImageEditor() {
+        currentTool = "image";
+        startPage("Image Editor");
+        addLabel("Choose an image, rotate it or convert it to grayscale, then save a copy.");
+        ImageView preview = new ImageView(this);
+        preview.setBackground(shape(PANEL, 18));
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        body.addView(preview, lp(-1, 230));
+        gap(10);
+        addButton("Choose image", true, () -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("image/*");
+            startActivityForResult(pick, 1501);
+        });
+        addButton("Rotate 90°", false, () -> {
+            if (editedBitmap == null) { toast("Choose an image first."); return; }
+            Matrix m = new Matrix();
+            m.postRotate(90);
+            Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0,
+                    editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
+            editedBitmap.recycle();
+            editedBitmap = next;
+            preview.setImageBitmap(editedBitmap);
+        });
+        addButton("Black & white", false, () -> {
+            if (editedBitmap == null) { toast("Choose an image first."); return; }
+            Bitmap next = Bitmap.createBitmap(editedBitmap.getWidth(), editedBitmap.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(next);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(0f);
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+            canvas.drawBitmap(editedBitmap, 0, 0, paint);
+            editedBitmap.recycle();
+            editedBitmap = next;
+            preview.setImageBitmap(editedBitmap);
+        });
+        addButton("Save edited image", true, () -> {
+            if (editedBitmap == null) { toast("Choose an image first."); return; }
+            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            save.addCategory(Intent.CATEGORY_OPENABLE);
+            save.setType("image/jpeg");
+            save.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Edited.jpg");
+            startActivityForResult(save, 1502);
+        });
+    }
+
+    private Bitmap loadSmallBitmap(Uri uri) throws Exception {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        int sample = 1;
+        while (bounds.outWidth / sample > 1500 || bounds.outHeight / sample > 1500) sample *= 2;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.RGB_565;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            return BitmapFactory.decodeStream(in, null, opts);
+        }
+    }
+
+    private void saveEditedImage(Uri destination) {
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(destination)) {
+                if (out == null || editedBitmap == null) throw new Exception("Cannot save image.");
+                editedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
+                runOnUiThread(() -> toast("Edited image saved."));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Could not save image."));
+            }
+        }).start();
+    }
+
+    // ---------------- Video editor ----------------
+
+    private void showVideoEditor() {
+        currentTool = "video";
+        startPage("Video Editor");
+        addLabel("Select a video and enter the trim start and end in seconds. Export creates an MP4 copy.");
+        addButton("Choose video", true, () -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("video/*");
+            startActivityForResult(pick, 1601);
+        });
+        addLabel("Start time (seconds)");
+        videoStart = field("0", false);
+        videoStart.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        body.addView(videoStart, lp(-1, 54));
+        gap(8);
+        addLabel("End time (seconds)");
+        videoEnd = field("10", false);
+        videoEnd.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        body.addView(videoEnd, lp(-1, 54));
+        gap(12);
+        addButton("Trim video and export MP4", true, () -> trimVideo());
+        videoStatus = text("No video selected.", 13, MUTED, false);
+        body.addView(videoStatus, lp(-1, 54));
+    }
+
+    private void trimVideo() {
+        if (videoUri == null) { toast("Choose a video first."); return; }
+        if (exporting) { toast("An export is already running."); return; }
+        try {
+            double start = Double.parseDouble(videoStart.getText().toString().trim());
+            double end = Double.parseDouble(videoEnd.getText().toString().trim());
+            if (start < 0 || end <= start) throw new IllegalArgumentException();
+            long startMs = (long) (start * 1000);
+            long endMs = (long) (end * 1000);
+            MediaItem item = new MediaItem.Builder()
+                    .setUri(videoUri)
+                    .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(startMs).setEndPositionMs(endMs).build())
+                    .build();
+            File dir = new File(getCacheDir(), "video-edits");
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("Cannot create export folder.");
+            videoOutput = new File(dir, "KaboasNova-Trimmed-" + System.currentTimeMillis() + ".mp4");
+            videoStatus.setText("Exporting... keep the app open.");
+            exporting = true;
+
+            transformer = new Transformer.Builder(this)
+                    .addListener(new Transformer.Listener() {
+                        @Override
+                        public void onCompleted(Composition composition, ExportResult result) {
+                            exporting = false;
+                            if (videoStatus != null) videoStatus.setText("Video trimmed. Tap Save to phone.");
+                            toast("Video export completed.");
+                            showSaveVideoButton();
+                        }
+
+                        @Override
+                        public void onError(Composition composition, ExportResult result, ExportException exception) {
+                            exporting = false;
+                            if (videoStatus != null) videoStatus.setText("Export failed: " + exception.getErrorCodeName());
+                            toast("Video export failed. Try a shorter or compatible video.");
+                        }
+                    }).build();
+            transformer.start(item, videoOutput.getAbsolutePath());
+        } catch (Exception e) {
+            toast("Enter a valid start and end time.");
+        }
+    }
+
+    private void showSaveVideoButton() {
+        if (body == null || videoOutput == null) return;
+        Button save = button("Save trimmed video to phone", true);
+        body.addView(save, lp(-1, 52));
+        save.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("video/mp4");
+            intent.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Trimmed.mp4");
+            startActivityForResult(intent, 1602);
+        });
+    }
+
+    private void copyVideoTo(Uri destination) {
+        new Thread(() -> {
+            try (InputStream in = new FileInputStream(videoOutput);
+                 OutputStream out = getContentResolver().openOutputStream(destination)) {
+                if (out == null) throw new Exception("Cannot open destination.");
+                byte[] buffer = new byte[32 * 1024];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                runOnUiThread(() -> toast("Video saved to the selected folder."));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Could not save the exported video."));
+            }
+        }).start();
+    }
+
+    // ---------------- Activity results ----------------
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+
+        if (requestCode == 1401) openSelectedDocument(uri, "application/pdf");
+        else if (requestCode == 1402) {
+            String type = getContentResolver().getType(uri);
+            if (type == null) type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            openSelectedDocument(uri, type);
+        } else if (requestCode == 1501) {
+            imageUri = uri;
+            toast("Loading image...");
+            new Thread(() -> {
+                try {
+                    Bitmap loaded = loadSmallBitmap(uri);
+                    runOnUiThread(() -> {
+                        editedBitmap = loaded;
+                        if (currentTool.equals("image")) showImageEditorWithPreview(loaded);
+                        else toast("Image loaded.");
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> toast("Could not load this image."));
+                }
+            }).start();
+        } else if (requestCode == 1502) saveEditedImage(uri);
+        else if (requestCode == 1601) {
+            videoUri = uri;
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            if (videoStatus != null) videoStatus.setText("Video selected. Enter the trim range.");
+            toast("Video selected.");
+        } else if (requestCode == 1602) copyVideoTo(uri);
+    }
+
+    private void showImageEditorWithPreview(Bitmap bitmap) {
+        showImageEditor();
+        // The image editor's preview is the first ImageView in the page body.
+        for (int i = 0; i < body.getChildCount(); i++) {
+            View v = body.getChildAt(i);
+            if (v instanceof ImageView) {
+                ((ImageView) v).setImageBitmap(bitmap);
+                break;
+            }
+        }
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!"home".equals(currentTool)) showHome();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (editedBitmap != null && !editedBitmap.isRecycled()) {
+            editedBitmap.recycle();
+            editedBitmap = null;
+        }
+        super.onDestroy();
+    }
+}
