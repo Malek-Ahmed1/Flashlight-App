@@ -229,27 +229,33 @@ public class ToolsActivity extends Activity {
 
     private void showHome() {
         currentTool = "home";
-        startPage("KABOAS NOVA  •  TOOLS");
-        TextView intro = text("Your everyday workspace", 22, WHITE, true);
-        body.addView(intro, lp(-1, 42));
-        TextView sub = text("Useful tools in separate, lightweight screens.", 13, MUTED, false);
-        body.addView(sub, lp(-1, 28));
-        gap(14);
+        startPage("KABOAS NOVA  •  STUDIO");
+        TextView intro = text("Create. Edit. Organize.", 24, WHITE, true);
+        body.addView(intro, lp(-1, 48));
+        TextView sub = text("A private workspace for your media, documents and everyday tools.", 13, MUTED, false);
+        body.addView(sub, lp(-1, 42));
+        gap(12);
 
-        addToolRow("Calculator", "Fast & simple", () -> showCalculator(),
-                "Notes", "Auto-save notebook", () -> showNotes());
-        addToolRow("Calendar", "Dates & events", () -> showCalendar(),
-                "Weather", "Live city forecast", () -> showWeather());
+        addLabel("CREATIVE STUDIOS");
+        addToolRow("Photo Studio", "Edit images", () -> showImageEditor(),
+                "Video Studio", "Trim & export", () -> showVideoEditor());
+
+        addLabel("BOOKS & DOCUMENTS");
         addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
                 "Word Reader", "Built-in DOCX text reader", () -> openDocument("word"));
-        addToolRow("Image Editor", "Rotate & grayscale", () -> showImageEditor(),
-                "Video Editor", "Trim & export MP4", () -> showVideoEditor());
-        addButton("Settings  •  Language", false, () -> showSettings());
 
-        TextView foot = text("Files stay on your phone. Weather needs internet.", 12, MUTED, false);
-        body.addView(foot, lp(-1, 42));
+        addLabel("PRODUCTIVITY");
+        addToolRow("Calculator", "Expression & percentage", () -> showCalculator(),
+                "Notes", "Multi-note auto-save", () -> showNotes());
+        addToolRow("Calendar", "Local events", () -> showCalendar(),
+                "Weather", "Live city forecast", () -> showWeather());
+
+        addLabel("APP SETTINGS");
+        addButton("Language  •  English / العربية", false, () -> showSettings());
+        TextView foot = text("Your notes and events stay on this device. Weather requires internet.", 12, MUTED, false);
+        foot.setPadding(0, dp(8), 0, 0);
+        body.addView(foot, lp(-1, 46));
     }
-
 
     // ---------------- App settings ----------------
 
