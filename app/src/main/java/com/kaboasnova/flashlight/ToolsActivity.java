@@ -792,6 +792,10 @@ public class ToolsActivity extends Activity {
             editedBitmap = next;
             preview.setImageBitmap(editedBitmap);
         });
+        addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
+        addButton("Crop to square", false, () -> cropSquare());
+        addButton("Increase brightness", false, () -> adjustBrightness(24));
+        addButton("Decrease brightness", false, () -> adjustBrightness(-24));
         addButton("Save edited image", true, () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
             Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -800,6 +804,43 @@ public class ToolsActivity extends Activity {
             save.putExtra(Intent.EXTRA_TITLE, "KaboasNova-Edited.jpg");
             startActivityForResult(save, 1502);
         });
+    }
+
+    private void transformImage(float sx, float sy, float rotation) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        Matrix matrix = new Matrix();
+        matrix.postScale(sx, sy, editedBitmap.getWidth() / 2f, editedBitmap.getHeight() / 2f);
+        if (rotation != 0) matrix.postRotate(rotation);
+        Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), matrix, true);
+        editedBitmap.recycle();
+        editedBitmap = next;
+        showImageEditorWithPreview(next);
+    }
+
+    private void cropSquare() {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        int side = Math.min(editedBitmap.getWidth(), editedBitmap.getHeight());
+        int left = (editedBitmap.getWidth() - side) / 2;
+        int top = (editedBitmap.getHeight() - side) / 2;
+        Bitmap next = Bitmap.createBitmap(editedBitmap, left, top, side, side);
+        editedBitmap.recycle();
+        editedBitmap = next;
+        showImageEditorWithPreview(next);
+    }
+
+    private void adjustBrightness(int amount) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        Bitmap next = Bitmap.createBitmap(editedBitmap.getWidth(), editedBitmap.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(next);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ColorMatrix matrix = new ColorMatrix(new float[]{
+                1,0,0,0,amount, 0,1,0,0,amount, 0,0,1,0,amount, 0,0,0,1,0
+        });
+        paint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        canvas.drawBitmap(editedBitmap, 0, 0, paint);
+        editedBitmap.recycle();
+        editedBitmap = next;
+        showImageEditorWithPreview(next);
     }
 
     private Bitmap loadSmallBitmap(Uri uri) throws Exception {
