@@ -177,13 +177,17 @@ public class PdfReaderActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=CREATE_ANNOTATED_PDF || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
-        try(OutputStream out=getContentResolver().openOutputStream(data.getData())) {
-            if(out==null) throw new Exception("Cannot create output");
-            writeAnnotatedPdf(out);
-            toast("Annotated PDF saved.");
-        } catch(Exception e) {
-            toast("Could not save annotated PDF.");
-        }
+        final Uri target=data.getData();
+        annotationView.savePage(pageIndex);
+        new Thread(() -> {
+            try(OutputStream out=getContentResolver().openOutputStream(target)) {
+                if(out==null) throw new Exception("Cannot create output");
+                writeAnnotatedPdf(out);
+                runOnUiThread(() -> toast("Annotated PDF saved."));
+            } catch(Exception e) {
+                runOnUiThread(() -> toast("Could not save annotated PDF."));
+            }
+        },"pdf-annotation-export").start();
     }
 
     private void writeAnnotatedPdf(OutputStream output) throws Exception {
@@ -191,6 +195,8 @@ public class PdfReaderActivity extends Activity {
         try(PDDocument document=PDDocument.load(sourcePdfFile)){
             PDExtendedGraphicsState highlightState=new PDExtendedGraphicsState();
             highlightState.setStrokingAlphaConstant(0.42f);
+            PDExtendedGraphicsState normalState=new PDExtendedGraphicsState();
+            normalState.setStrokingAlphaConstant(1f);
             for(int i=0;i<document.getNumberOfPages();i++){
                 PDPage page=document.getPage(i);
                 ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
@@ -205,6 +211,7 @@ public class PdfReaderActivity extends Activity {
                             stream.setStrokingColor(255,218,45);
                             stream.setLineWidth(Math.max(5f,stroke.widthFraction*pageWidth));
                         }else{
+                            stream.setGraphicsStateParameters(normalState);
                             stream.setStrokingColor(225,35,45);
                             stream.setLineWidth(Math.max(1.2f,stroke.widthFraction*pageWidth));
                         }
