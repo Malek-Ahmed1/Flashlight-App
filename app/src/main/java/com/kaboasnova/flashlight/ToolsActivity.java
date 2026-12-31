@@ -109,6 +109,7 @@ public class ToolsActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        loadPhotoLayers();
         showHome();
     }
 
