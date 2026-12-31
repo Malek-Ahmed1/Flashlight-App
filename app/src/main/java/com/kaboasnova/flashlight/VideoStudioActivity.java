@@ -563,8 +563,8 @@ public class VideoStudioActivity extends Activity {
     }
 
     private void showCompositeFramePreview() {
-        if (imageLayers.isEmpty() && textLayers.isEmpty()) {
-            toast("Add an image or text layer first.");
+        if (clips.isEmpty()) {
+            toast("Add a video clip before previewing the composite frame.");
             return;
         }
 
@@ -599,6 +599,42 @@ public class VideoStudioActivity extends Activity {
             }
 
             int visibleCount = 0;
+            long remainingMs = timeMs;
+            VideoClip activeClip = null;
+            long sourceTimeMs = 0;
+            for (VideoClip clip : clips) {
+                long clipLength = Math.max(0, clip.endMs - clip.startMs);
+                if (remainingMs < clipLength) {
+                    activeClip = clip;
+                    sourceTimeMs = clip.startMs + remainingMs;
+                    break;
+                }
+                remainingMs -= clipLength;
+            }
+            if (activeClip != null) {
+                android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+                try {
+                    retriever.setDataSource(this, Uri.parse(activeClip.uri));
+                    Bitmap frame = retriever.getFrameAtTime(sourceTimeMs * 1000L,
+                            android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (frame != null) {
+                        previewBitmaps.add(frame);
+                        ImageView baseFrame = new ImageView(this);
+                        baseFrame.setImageBitmap(frame);
+                        baseFrame.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        canvas.addView(baseFrame, new FrameLayout.LayoutParams(-1, -1));
+                        visibleCount++;
+                    }
+                } catch (Exception frameError) {
+                    toast("Could not decode the source frame for this timeline position.");
+                } finally {
+                    try { retriever.release(); } catch (Exception ignored) {}
+                }
+            } else {
+                TextView noClip = label("No video clip at " + shortTime(timeMs), 12, MUTED, false);
+                noClip.setGravity(Gravity.CENTER);
+                canvas.addView(noClip, new FrameLayout.LayoutParams(-1, -1));
+            }
             for (ImageLayer layer : imageLayers) {
                 if (timeMs < layer.startMs || timeMs >= layer.endMs) continue;
                 try {
