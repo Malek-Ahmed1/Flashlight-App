@@ -302,7 +302,7 @@ public class PdfReaderActivity extends Activity {
         void savePage(int index){pageAnnotations.put(index,new ArrayList<>(strokes));}
         void loadPage(int index){strokes.clear();ArrayList<Stroke> saved=pageAnnotations.get(index);if(saved!=null)strokes.addAll(saved);activeStroke=null;invalidate();}
         void setMode(String value){mode=value;}
-        void clear(){strokes.clear();pageAnnotations.remove(pageIndex);activeStroke=null;invalidate();}
+        void clear(){strokes.clear();pageAnnotations.remove(pageIndex);pageComments.remove(pageIndex);activeStroke=null;invalidate();}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
             for(Stroke stroke:strokes) drawStroke(canvas,stroke);
