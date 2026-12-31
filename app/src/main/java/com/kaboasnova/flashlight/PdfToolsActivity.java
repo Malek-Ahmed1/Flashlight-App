@@ -114,7 +114,8 @@ public class PdfToolsActivity extends Activity {
         pendingOperation=operation;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/pdf");
-        save.putExtra(Intent.EXTRA_TITLE,"merge".equals(operation)?"KaboasNova-Merged.pdf":"KaboasNova-Extracted.pdf");
+        String outputName="merge".equals(operation)?"KaboasNova-Merged.pdf":"reorder".equals(operation)?"KaboasNova-Reordered.pdf":"KaboasNova-Extracted.pdf";
+        save.putExtra(Intent.EXTRA_TITLE,outputName);
         startActivityForResult(save,SAVE_PDF);
     }
 
