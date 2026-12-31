@@ -325,17 +325,41 @@ public class ToolsActivity extends Activity {
         File[] children = directory.listFiles();
         if (children == null) return;
         for (File child : children) {
-            if (child.isDirectory()) collectStudioFiles(child,output);
-            else if (child.isFile() && child.length()>0) output.add(child);
+            if (child.isDirectory()) {
+                collectStudioFiles(child, output);
+            } else if (child.isFile() && child.length() > 0 && isUserMediaFile(child)) {
+                output.add(child);
+            }
         }
+    }
+
+    private boolean isUserMediaFile(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png")
+                || name.endsWith(".webp") || name.endsWith(".mp4") || name.endsWith(".m4a")
+                || name.endsWith(".mp3") || name.endsWith(".wav") || name.endsWith(".pdf")
+                || name.endsWith(".docx") || name.endsWith(".txt");
+    }
+
+    private String studioMimeType(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".mp4")) return "video/mp4";
+        if (name.endsWith(".m4a")) return "audio/mp4";
+        if (name.endsWith(".mp3")) return "audio/mpeg";
+        if (name.endsWith(".wav")) return "audio/wav";
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".webp")) return "image/webp";
+        if (name.endsWith(".pdf")) return "application/pdf";
+        if (name.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (name.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
     }
 
     private void exportStudioFile(File file) {
         if (file == null || !file.exists()) { toast("Project file is no longer available."); return; }
         pendingStudioExport = file;
-        String lower=file.getName().toLowerCase(Locale.ROOT);
-        String mime=lower.endsWith(".mp4")?"video/mp4":lower.endsWith(".m4a")?"audio/mp4":
-                lower.endsWith(".jpg")||lower.endsWith(".jpeg")?"image/jpeg":"application/octet-stream";
+        String mime = studioMimeType(file);
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mime);
