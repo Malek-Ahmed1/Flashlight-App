@@ -741,7 +741,15 @@ public class ToolsActivity extends Activity {
             catch (Exception e) { toast("This PDF could not be opened inside Kaboas Nova."); }
             return;
         }
-        toast("DOC/DOCX internal reading is being added; this file has not been sent to another app.");
+        if (type != null && (type.contains("wordprocessingml") || type.contains("msword"))) {
+            Intent reader = new Intent(this, DocxReaderActivity.class);
+            reader.setData(uri);
+            reader.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try { startActivity(reader); }
+            catch (Exception e) { toast("This Word document could not be opened inside Kaboas Nova."); }
+            return;
+        }
+        toast("Unsupported document format. Choose a PDF or DOCX file.");
     }
 
     // ---------------- Image editor ----------------
