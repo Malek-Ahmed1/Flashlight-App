@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
     }
 
     private int currentPage = 0;
+    private Button[] navigationButtons;
 
     private void buildScreen() {
         screenRoot = new FrameLayout(this);
@@ -175,10 +176,12 @@ public class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(Color.rgb(22,32,51));
         String[] names={"Home","Record","Library","More","Tools"};
+        navigationButtons = new Button[names.length];
         for(int i=0;i<names.length;i++){
             final int p=i;
             Button n=makeButton(names[i],10);
             n.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(22,30,46)));
+            navigationButtons[i] = n;
             nav.addView(n,new LinearLayout.LayoutParams(0,dp(56),1f));
             n.setOnClickListener(v->showPage(p));
         }
@@ -215,8 +218,22 @@ public class MainActivity extends Activity {
 
     private void gap(LinearLayout c,int h){ c.addView(new View(this),matchHeight(dp(h))); }
 
+    private void updateNavigationSelection(int selected) {
+        if (navigationButtons == null) return;
+        for (int i = 0; i < navigationButtons.length; i++) {
+            Button item = navigationButtons[i];
+            if (item == null) continue;
+            boolean active = i == selected;
+            item.setTextColor(active ? Color.WHITE : Color.rgb(164, 180, 201));
+            item.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    active ? Color.rgb(39, 91, 128) : Color.rgb(22, 30, 46)));
+            item.setElevation(active ? dp(3) : 0);
+        }
+    }
+
     private void showPage(int p){
         currentPage=p;
+        updateNavigationSelection(p);
         if(p==4){
             startActivity(new Intent(this, ToolsActivity.class));
             return;
