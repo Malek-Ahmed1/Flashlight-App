@@ -31,6 +31,8 @@ public class AudioRecorderActivity extends Activity {
     private Button recordButton, stopButton, playButton, exportButton;
     private boolean recording=false;
 
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(10,16,29));
@@ -41,23 +43,23 @@ public class AudioRecorderActivity extends Activity {
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setBackgroundColor(Color.rgb(10,16,29));
         TextView title=new TextView(this);
-        title.setText("Audio Recorder"); title.setTextSize(24);
+        title.setText(LanguageManager.t(this, "Audio Recorder")); title.setTextSize(24);
         title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER);
         root.addView(title,new LinearLayout.LayoutParams(-1,72));
         status=new TextView(this);
-        status.setText("Ready to record"); status.setTextSize(16);
+        status.setText(LanguageManager.t(this, "Ready to record")); status.setTextSize(16);
         status.setTextColor(Color.rgb(164,180,201)); status.setGravity(Gravity.CENTER);
         root.addView(status,new LinearLayout.LayoutParams(-1,100));
-        recordButton=new Button(this); recordButton.setText("●  Start recording");
-        stopButton=new Button(this); stopButton.setText("■  Stop and save"); stopButton.setEnabled(false);
-        playButton=new Button(this); playButton.setText("▶  Play latest recording"); playButton.setEnabled(false);
-        exportButton=new Button(this); exportButton.setText("Export recording to phone"); exportButton.setEnabled(false);
+        recordButton=new Button(this); recordButton.setText(LanguageManager.t(this, "●  Start recording"));
+        stopButton=new Button(this); stopButton.setText(LanguageManager.t(this, "■  Stop and save")); stopButton.setEnabled(false);
+        playButton=new Button(this); playButton.setText(LanguageManager.t(this, "▶  Play latest recording")); playButton.setEnabled(false);
+        exportButton=new Button(this); exportButton.setText(LanguageManager.t(this, "Export recording to phone")); exportButton.setEnabled(false);
         root.addView(recordButton,new LinearLayout.LayoutParams(-1,58));
         root.addView(stopButton,new LinearLayout.LayoutParams(-1,58));
         root.addView(playButton,new LinearLayout.LayoutParams(-1,58));
         root.addView(exportButton,new LinearLayout.LayoutParams(-1,58));
         TextView note=new TextView(this);
-        note.setText("Recordings are saved privately inside Kaboas Nova. Android microphone permission is required.");
+        note.setText(LanguageManager.t(this, "Recordings are saved privately inside Kaboas Nova. Android microphone permission is required."));
         note.setTextColor(Color.rgb(164,180,201)); note.setTextSize(13);
         note.setPadding(4,24,4,4);
         root.addView(note,new LinearLayout.LayoutParams(-1,-2));
@@ -90,11 +92,11 @@ public class AudioRecorderActivity extends Activity {
             recorder.start();
             recording=true;
             recordButton.setEnabled(false); stopButton.setEnabled(true);
-            playButton.setEnabled(false); status.setText("● Recording…");
+            playButton.setEnabled(false); status.setText(LanguageManager.t(this, "● Recording…"));
         } catch(Exception e) {
             releaseRecorder();
-            status.setText("Could not start recording. Check microphone access.");
-            Toast.makeText(this,"Recording failed.",Toast.LENGTH_SHORT).show();
+            status.setText(LanguageManager.t(this, "Could not start recording. Check microphone access."));
+            Toast.makeText(this,LanguageManager.t(this, "Recording failed."),Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -108,7 +110,7 @@ public class AudioRecorderActivity extends Activity {
             exportButton.setEnabled(true);
         } catch(RuntimeException e) {
             if(currentFile!=null) currentFile.delete();
-            status.setText("Recording was too short. Try again.");
+            status.setText(LanguageManager.t(this, "Recording was too short. Try again."));
         } finally {
             recording=false;
             releaseRecorder();
@@ -118,20 +120,20 @@ public class AudioRecorderActivity extends Activity {
 
     private void playLatest() {
         String path=getPreferences(MODE_PRIVATE).getString("latest_audio","");
-        if(path.isEmpty()) { status.setText("No saved recording yet."); return; }
+        if(path.isEmpty()) { status.setText(LanguageManager.t(this, "No saved recording yet.")); return; }
         try {
             if(player!=null) { player.release(); player=null; }
             player=new MediaPlayer();
             player.setDataSource(path);
-            player.setOnCompletionListener(mp -> { mp.release(); player=null; status.setText("Playback finished."); });
-            player.setOnPreparedListener(mp -> { mp.start(); status.setText("Playing latest recording…"); });
+            player.setOnCompletionListener(mp -> { mp.release(); player=null; status.setText(LanguageManager.t(this, "Playback finished.")); });
+            player.setOnPreparedListener(mp -> { mp.start(); status.setText(LanguageManager.t(this, "Playing latest recording…")); });
             player.prepareAsync();
-        } catch(Exception e) { status.setText("Could not play the saved recording."); }
+        } catch(Exception e) { status.setText(LanguageManager.t(this, "Could not play the saved recording.")); }
     }
 
     private void exportLatest() {
         String path=getPreferences(MODE_PRIVATE).getString("latest_audio","");
-        if(path.isEmpty()) { status.setText("No saved recording yet."); return; }
+        if(path.isEmpty()) { status.setText(LanguageManager.t(this, "No saved recording yet.")); return; }
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("audio/mp4");
@@ -148,9 +150,9 @@ public class AudioRecorderActivity extends Activity {
             if(out==null) throw new Exception("Cannot write destination");
             byte[] buffer=new byte[8192]; int n;
             while((n=in.read(buffer))!=-1) out.write(buffer,0,n);
-            status.setText("Recording exported to your selected folder.");
+            status.setText(LanguageManager.t(this, "Recording exported to your selected folder."));
         } catch(Exception e) {
-            status.setText("Could not export this recording.");
+            status.setText(LanguageManager.t(this, "Could not export this recording."));
         }
     }
 
@@ -161,7 +163,7 @@ public class AudioRecorderActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(requestCode,permissions,results);
         if(requestCode==71 && results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED) beginRecording();
-        else if(requestCode==71) status.setText("Microphone permission was not granted.");
+        else if(requestCode==71) status.setText(LanguageManager.t(this, "Microphone permission was not granted."));
     }
 
     @Override protected void onDestroy() {
