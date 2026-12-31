@@ -1,0 +1,165 @@
+package com.kaboasnova.flashlight;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.io.MemoryUsageSetting;
+
+public class PdfToolsActivity extends Activity {
+    private static final int PICK_PDFS=5101;
+    private static final int SAVE_PDF=5102;
+    private final ArrayList<Uri> selected=new ArrayList<>();
+    private TextView selectionLabel;
+    private TextView status;
+    private EditText pageRange;
+    private String pendingOperation="merge";
+
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LanguageManager.wrap(base));}
+
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        PDFBoxResourceLoader.init(getApplicationContext());
+        getWindow().setStatusBarColor(Color.rgb(10,16,29));
+        getWindow().setNavigationBarColor(Color.rgb(10,16,29));
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(18,18,18,18);
+        root.setBackgroundColor(Color.rgb(10,16,29));
+        TextView title=new TextView(this);
+        title.setText("PDF ORGANIZER");
+        title.setTextColor(Color.WHITE);title.setTextSize(22);title.setGravity(Gravity.CENTER);
+        root.addView(title,new LinearLayout.LayoutParams(-1,56));
+        TextView intro=new TextView(this);
+        intro.setText("Merge several PDFs or extract a page range into a new PDF. Original files are not changed.");
+        intro.setTextColor(Color.LTGRAY);intro.setGravity(Gravity.CENTER);
+        root.addView(intro,new LinearLayout.LayoutParams(-1,70));
+        Button choose=button("Select PDF files");
+        root.addView(choose,new LinearLayout.LayoutParams(-1,54));
+        choose.setOnClickListener(v->pickPdfs());
+        selectionLabel=new TextView(this);selectionLabel.setTextColor(Color.WHITE);
+        selectionLabel.setText("No PDF selected.");
+        root.addView(selectionLabel,new LinearLayout.LayoutParams(-1,56));
+        Button merge=button("Merge selected PDFs");
+        root.addView(merge,new LinearLayout.LayoutParams(-1,54));
+        merge.setOnClickListener(v->beginSave("merge"));
+        TextView splitTitle=new TextView(this);splitTitle.setText("Split / extract pages from the first selected PDF");
+        splitTitle.setTextColor(Color.rgb(115,177,255));splitTitle.setPadding(0,18,0,6);
+        root.addView(splitTitle,new LinearLayout.LayoutParams(-1,-2));
+        pageRange=new EditText(this);
+        pageRange.setSingleLine(true);pageRange.setTextColor(Color.WHITE);
+        pageRange.setHintTextColor(Color.GRAY);pageRange.setHint("Page range, e.g. 2-5");
+        pageRange.setTextSize(16);
+        root.addView(pageRange,new LinearLayout.LayoutParams(-1,54));
+        Button split=button("Extract page range");
+        root.addView(split,new LinearLayout.LayoutParams(-1,54));
+        split.setOnClickListener(v->beginSave("split"));
+        status=new TextView(this);status.setTextColor(Color.LTGRAY);status.setGravity(Gravity.CENTER);
+        root.addView(status,new LinearLayout.LayoutParams(-1,64));
+        setContentView(root);
+        refreshSelection();
+    }
+
+    private Button button(String label){Button b=new Button(this);b.setText(label);return b;}
+
+    private void pickPdfs(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("application/pdf");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        startActivityForResult(pick,PICK_PDFS);
+    }
+
+    private void refreshSelection(){
+        selectionLabel.setText(selected.size()+" PDF file(s) selected.");
+    }
+
+    private void beginSave(String operation){
+        if(selected.isEmpty()){toast("Select a PDF first.");return;}
+        if("merge".equals(operation)&&selected.size()<2){toast("Select at least two PDFs to merge.");return;}
+        if("split".equals(operation)){
+            String range=pageRange.getText().toString().trim();
+            if(!range.matches("\\d+\\s*-\\s*\\d+")){toast("Enter a page range such as 2-5.");return;}
+        }
+        pendingOperation=operation;
+        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/pdf");
+        save.putExtra(Intent.EXTRA_TITLE,"merge".equals(operation)?"KaboasNova-Merged.pdf":"KaboasNova-Extracted.pdf");
+        startActivityForResult(save,SAVE_PDF);
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(resultCode!=RESULT_OK||data==null)return;
+        if(requestCode==PICK_PDFS){
+            selected.clear();
+            if(data.getClipData()!=null){
+                for(int i=0;i<data.getClipData().getItemCount();i++) addUri(data.getClipData().getItemAt(i).getUri());
+            }else if(data.getData()!=null)addUri(data.getData());
+            refreshSelection();
+        }else if(requestCode==SAVE_PDF&&data.getData()!=null){
+            Uri destination=data.getData();
+            status.setText("Processing PDF files...");
+            new Thread(()->process(destination,pendingOperation),"pdf-organizer").start();
+        }
+    }
+
+    private void addUri(Uri uri){
+        if(uri==null||selected.contains(uri))return;
+        selected.add(uri);
+        try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+    }
+
+    private File copyToCache(Uri uri,int index)throws Exception{
+        File file=new File(getCacheDir(),"pdf-tool-"+System.currentTimeMillis()+"-"+index+".pdf");
+        try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(file)){
+            if(in==null)throw new Exception("Cannot read selected PDF");
+            byte[] buffer=new byte[16384];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+        }
+        return file;
+    }
+
+    private void process(Uri destination,String operation){
+        ArrayList<File> tempFiles=new ArrayList<>();
+        try(OutputStream out=getContentResolver().openOutputStream(destination)){
+            if(out==null)throw new Exception("Cannot open destination");
+            for(int i=0;i<selected.size();i++)tempFiles.add(copyToCache(selected.get(i),i));
+            if("merge".equals(operation)){
+                PDFMergerUtility merger=new PDFMergerUtility();
+                for(File file:tempFiles)merger.addSource(file);
+                merger.setDestinationStream(out);
+                merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly());
+            }else{
+                String[] parts=pageRange.getText().toString().trim().split("-");
+                int first=Integer.parseInt(parts[0].trim());
+                int last=Integer.parseInt(parts[1].trim());
+                try(PDDocument source=PDDocument.load(tempFiles.get(0));PDDocument extracted=new PDDocument()){
+                    if(first<1||last<first||last>source.getNumberOfPages())throw new Exception("Page range is outside this PDF.");
+                    for(int i=first-1;i<last;i++)extracted.importPage(source.getPage(i));
+                    extracted.save(out);
+                }
+            }
+            runOnUiThread(()->{status.setText("PDF saved successfully.");toast("PDF operation completed.");});
+        }catch(Exception e){
+            runOnUiThread(()->{status.setText("PDF operation failed.");toast("Could not process PDF: "+e.getMessage());});
+        }finally{
+            for(File file:tempFiles)if(file.exists())file.delete();
+        }
+    }
+
+    private void toast(String message){Toast.makeText(this,LanguageManager.t(this,message),Toast.LENGTH_LONG).show();}
+}
