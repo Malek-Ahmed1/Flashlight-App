@@ -703,6 +703,7 @@ public class VideoStudioActivity extends Activity {
             LinearLayout controls = horizontal();
             controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
             controls.addView(action("Split", false, () -> splitClip(position)), weight(1, 40));
+            controls.addView(action("Copy", false, () -> duplicateClip(position)), weight(1, 40));
             controls.addView(action("Rotate", false, () -> rotateClip(position)), weight(1, 40));
             controls.addView(action(clip.muteAudio ? "Unmute" : "Mute", false, () -> toggleClipAudio(position)), weight(1, 40));
             controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
@@ -1125,6 +1126,24 @@ public class VideoStudioActivity extends Activity {
                         toast("Use a valid range within the clip duration.");
                     }
                 }).show();
+    }
+
+    private void duplicateClip(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        VideoClip source = clips.get(index);
+        VideoClip copy = new VideoClip();
+        copy.uri = source.uri;
+        copy.name = source.name + " (copy)";
+        copy.durationMs = source.durationMs;
+        copy.startMs = source.startMs;
+        copy.endMs = source.endMs;
+        copy.rotationDegrees = source.rotationDegrees;
+        copy.muteAudio = source.muteAudio;
+        clips.add(index + 1, copy);
+        renderTimeline();
+        saveSession();
+        previewClip(index + 1);
+        setStatus("Clip duplicated after the original.");
     }
 
     private void splitClip(int index) {
