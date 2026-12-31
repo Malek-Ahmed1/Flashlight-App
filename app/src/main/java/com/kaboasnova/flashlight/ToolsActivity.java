@@ -891,7 +891,13 @@ public class ToolsActivity extends Activity {
             preview.setImageBitmap(editedBitmap);
         });
         addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
+        addButton("Flip vertically", false, () -> transformImage(1, -1, 0));
         addButton("Crop to square", false, () -> cropSquare());
+        addButton("Crop 16:9 landscape", false, () -> cropToAspect(16f / 9f));
+        addButton("Crop 4:3 landscape", false, () -> cropToAspect(4f / 3f));
+        addButton("Crop 9:16 portrait", false, () -> cropToAspect(9f / 16f));
+        addButton("Increase contrast", false, () -> adjustContrast(1.18f));
+        addButton("Decrease contrast", false, () -> adjustContrast(0.84f));
         addButton("Increase brightness", false, () -> adjustBrightness(24));
         addButton("Decrease brightness", false, () -> adjustBrightness(-24));
         addButton("Sepia photo filter", false, () -> applyPhotoMatrix(new float[]{
@@ -966,6 +972,49 @@ public class ToolsActivity extends Activity {
         matrix.postScale(sx, sy, editedBitmap.getWidth() / 2f, editedBitmap.getHeight() / 2f);
         if (rotation != 0) matrix.postRotate(rotation);
         Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), matrix, true);
+        editedBitmap.recycle();
+        editedBitmap = next;
+        saveImageProject();
+        showImageEditorWithPreview(next);
+    }
+
+    private void cropToAspect(float targetRatio) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        if (targetRatio <= 0f) return;
+        int sourceWidth = editedBitmap.getWidth();
+        int sourceHeight = editedBitmap.getHeight();
+        float sourceRatio = sourceWidth / (float) sourceHeight;
+        int cropWidth = sourceWidth;
+        int cropHeight = sourceHeight;
+        if (sourceRatio > targetRatio) {
+            cropWidth = Math.max(1, Math.round(sourceHeight * targetRatio));
+        } else {
+            cropHeight = Math.max(1, Math.round(sourceWidth / targetRatio));
+        }
+        int left = (sourceWidth - cropWidth) / 2;
+        int top = (sourceHeight - cropHeight) / 2;
+        Bitmap next = Bitmap.createBitmap(editedBitmap, left, top, cropWidth, cropHeight);
+        editedBitmap.recycle();
+        editedBitmap = next;
+        saveImageProject();
+        showImageEditorWithPreview(next);
+    }
+
+    private void adjustContrast(float contrast) {
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+        float offset = 128f * (1f - contrast);
+        ColorMatrix matrix = new ColorMatrix(new float[]{
+                contrast, 0, 0, 0, offset,
+                0, contrast, 0, 0, offset,
+                0, 0, contrast, 0, offset,
+                0, 0, 0, 1, 0
+        });
+        Bitmap next = Bitmap.createBitmap(editedBitmap.getWidth(), editedBitmap.getHeight(),
+                Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(next);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        canvas.drawBitmap(editedBitmap, 0, 0, paint);
         editedBitmap.recycle();
         editedBitmap = next;
         saveImageProject();
