@@ -357,9 +357,9 @@ public class VideoStudioActivity extends Activity {
             if (data.getClipData() != null) {
                 for (int i = 0; i < data.getClipData().getItemCount(); i++) {
                     Uri uri = data.getClipData().getItemAt(i).getUri();
-                    if (addVideoClip(uri)) added++;
+                    if (addVideoClip(uri, data)) added++;
                 }
-            } else if (data.getData() != null && addVideoClip(data.getData())) {
+            } else if (data.getData() != null && addVideoClip(data.getData(), data)) {
                 added++;
             }
             if (added > 0) {
@@ -394,9 +394,9 @@ public class VideoStudioActivity extends Activity {
         }
     }
 
-    private boolean addVideoClip(Uri uri) {
+    private boolean addVideoClip(Uri uri, Intent permissionIntent) {
         if (uri == null) return false;
-        keepReadPermission(getIntentWithUri(uri), uri);
+        keepReadPermission(permissionIntent, uri);
         VideoClip clip = new VideoClip();
         clip.uri = uri.toString();
         clip.name = displayName(uri);
@@ -423,12 +423,6 @@ public class VideoStudioActivity extends Activity {
         layer.endMs = timelineLength > 0 ? timelineLength : 30000;
         imageLayers.add(layer);
         return true;
-    }
-
-    private Intent getIntentWithUri(Uri uri) {
-        Intent grant = new Intent();
-        grant.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        return grant;
     }
 
     private void keepReadPermission(Intent data, Uri uri) {
@@ -542,7 +536,7 @@ public class VideoStudioActivity extends Activity {
         for (int i = 0; i < imageLayers.size(); i++) {
             final int position = i;
             ImageLayer layer = imageLayers.get(i);
-            TextView block = label(layer.name + "\\n" + shortTime(layer.startMs)
+            TextView block = label(layer.name + "\n" + shortTime(layer.startMs)
                     + "–" + shortTime(layer.endMs), 11, WHITE, true);
             block.setGravity(Gravity.CENTER);
             block.setMaxLines(2);
@@ -840,6 +834,9 @@ public class VideoStudioActivity extends Activity {
 
                 long clipLengthMs = clip.endMs > clip.startMs
                         ? clip.endMs - clip.startMs : clip.durationMs;
+                if (!preparedOverlays.isEmpty() && clipLengthMs <= 0) {
+                    throw new Exception("Image overlays need a readable duration for every video clip.");
+                }
                 if (clipLengthMs > 0) {
                     long clipTimelineEndMs = clipTimelineStartMs + clipLengthMs;
                     ArrayList<TextureOverlay> frameOverlays = new ArrayList<>();
@@ -1089,7 +1086,7 @@ public class VideoStudioActivity extends Activity {
                 layer.name = item.optString("name", "Image overlay");
                 layer.startMs = Math.max(0, item.optLong("start", 0));
                 layer.endMs = Math.max(layer.startMs + 1, item.optLong("end", 30000));
-                layer.scale = Math.max(0.10f, Math.min(1.50f, item.optDouble("scale", 0.42)));
+                layer.scale = (float) Math.max(0.10, Math.min(1.50, item.optDouble("scale", 0.42)));
                 layer.anchorX = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorX", 0f)));
                 layer.anchorY = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorY", -0.72f)));
                 imageLayers.add(layer);
