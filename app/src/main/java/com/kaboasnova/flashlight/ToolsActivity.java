@@ -11,6 +11,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.media.MediaMetadataRetriever;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -681,6 +682,7 @@ public class ToolsActivity extends Activity {
             exporting = true;
 
             transformer = new Transformer.Builder(this)
+                    .experimentalSetTrimOptimizationEnabled(true)
                     .addListener(new Transformer.Listener() {
                         @Override
                         public void onCompleted(Composition composition, ExportResult result) {
@@ -765,7 +767,17 @@ public class ToolsActivity extends Activity {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
-            if (videoStatus != null) videoStatus.setText("Video selected. Enter the trim range.");
+            try {
+                MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+                metadata.setDataSource(this, uri);
+                String durationValue = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                metadata.release();
+                long durationMs = durationValue == null ? 0L : Long.parseLong(durationValue);
+                if (durationMs > 0 && videoEnd != null) {
+                    videoEnd.setText(String.format(Locale.US, "%.1f", durationMs / 1000.0));
+                }
+            } catch (Exception ignored) {}
+            if (videoStatus != null) videoStatus.setText("Video selected. End time was filled from its duration when available.");
             toast("Video selected.");
         } else if (requestCode == 1602) copyVideoTo(uri);
     }
