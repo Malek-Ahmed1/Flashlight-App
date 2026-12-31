@@ -28,6 +28,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.VideoView;
+import android.widget.MediaController;
 import android.widget.Toast;
 
 import androidx.media3.common.MediaItem;
@@ -81,6 +83,7 @@ public class ToolsActivity extends Activity {
     private EditText videoStart;
     private EditText videoEnd;
     private TextView videoStatus;
+    private VideoView videoPreview;
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -884,7 +887,14 @@ public class ToolsActivity extends Activity {
     private void showVideoEditor() {
         currentTool = "video";
         startPage("Video Editor");
-        addLabel("Select a video and enter the trim start and end in seconds. Export creates an MP4 copy.");
+        addLabel("Import a video, preview it here, choose a trim range and export an MP4 copy.");
+        videoPreview = new VideoView(this);
+        videoPreview.setBackground(shape(PANEL, 16));
+        MediaController controls = new MediaController(this);
+        controls.setAnchorView(videoPreview);
+        videoPreview.setMediaController(controls);
+        body.addView(videoPreview, lp(-1, 220));
+        gap(8);
         addButton("Choose video", true, () -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1009,6 +1019,13 @@ public class ToolsActivity extends Activity {
         } else if (requestCode == 1502) saveEditedImage(uri);
         else if (requestCode == 1601) {
             videoUri = uri;
+            if (videoPreview != null) {
+                videoPreview.setVideoURI(uri);
+                videoPreview.setOnPreparedListener(mp -> {
+                    mp.setOnVideoSizeChangedListener((player, width, height) -> videoPreview.setBackgroundColor(Color.BLACK));
+                    videoPreview.seekTo(1);
+                });
+            }
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
