@@ -46,6 +46,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.InputStreamReader;
@@ -777,6 +778,13 @@ public class ToolsActivity extends Activity {
         preview.setBackground(shape(PANEL, 18));
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         body.addView(preview, lp(-1, 230));
+        if (editedBitmap == null) {
+            File savedProject = new File(new File(getFilesDir(), "studio-projects"), "current-photo.jpg");
+            if (savedProject.exists()) {
+                Bitmap restored = BitmapFactory.decodeFile(savedProject.getAbsolutePath());
+                if (restored != null) { editedBitmap = restored; preview.setImageBitmap(restored); }
+            }
+        } else preview.setImageBitmap(editedBitmap);
         gap(10);
         addButton("Choose image", true, () -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -792,6 +800,7 @@ public class ToolsActivity extends Activity {
                     editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
             editedBitmap.recycle();
             editedBitmap = next;
+            saveImageProject();
             preview.setImageBitmap(editedBitmap);
         });
         addButton("Black & white", false, () -> {
@@ -839,6 +848,7 @@ public class ToolsActivity extends Activity {
         paint.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(values)));
         canvas.drawBitmap(editedBitmap,0,0,paint);
         editedBitmap.recycle(); editedBitmap=next;
+        saveImageProject();
         showImageEditorWithPreview(next);
     }
 
@@ -910,6 +920,22 @@ public class ToolsActivity extends Activity {
         editedBitmap.recycle();
         editedBitmap = next;
         showImageEditorWithPreview(next);
+    }
+
+    private void saveImageProject() {
+        if (editedBitmap == null || editedBitmap.isRecycled()) return;
+        File dir = new File(getFilesDir(), "studio-projects");
+        if (!dir.exists() && !dir.mkdirs()) return;
+        File target = new File(dir, "current-photo.jpg");
+        File temp = new File(dir, "current-photo.tmp");
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            editedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out);
+            out.flush();
+            if (target.exists() && !target.delete()) throw new Exception("Cannot replace project");
+            if (!temp.renameTo(target)) throw new Exception("Cannot save project");
+        } catch (Exception e) {
+            toast("Project auto-save failed.");
+        }
     }
 
     private Bitmap loadSmallBitmap(Uri uri) throws Exception {
@@ -988,7 +1014,7 @@ public class ToolsActivity extends Activity {
                     .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(startMs).setEndPositionMs(endMs).build())
                     .build();
-            File dir = new File(getCacheDir(), "video-edits");
+            File dir = new File(new File(getFilesDir(), "studio-projects"), "video-edits");
             if (!dir.exists() && !dir.mkdirs()) throw new Exception("Cannot create export folder.");
             videoOutput = new File(dir, "KaboasNova-Trimmed-" + System.currentTimeMillis() + ".mp4");
             videoStatus.setText("Exporting... keep the app open.");
@@ -1067,6 +1093,7 @@ public class ToolsActivity extends Activity {
                     Bitmap loaded = loadSmallBitmap(uri);
                     runOnUiThread(() -> {
                         editedBitmap = loaded;
+                        saveImageProject();
                         if (currentTool.equals("image")) showImageEditorWithPreview(loaded);
                         else toast("Image loaded.");
                     });
