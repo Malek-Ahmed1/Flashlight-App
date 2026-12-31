@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -887,15 +888,34 @@ public class VideoStudioActivity extends Activity {
         ImageLayer layer = imageLayers.get(index);
         try {
             Bitmap bitmap = decodeImageForExport(layer);
+            FrameLayout canvas = new FrameLayout(this);
+            canvas.setBackgroundColor(Color.BLACK);
+            canvas.setClipChildren(true);
+            canvas.setClipToPadding(true);
+
             ImageView image = new ImageView(this);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setAdjustViewBounds(true);
+            image.setAlpha(layer.opacity);
+            image.setRotation(layer.rotationDegrees);
+            float visualScale = Math.max(0.24f, Math.min(1.8f, layer.scale / 0.42f));
+            image.setScaleX(visualScale);
+            image.setScaleY(visualScale);
+
+            FrameLayout.LayoutParams imageParams = new FrameLayout.LayoutParams(
+                    dp(150), dp(100), Gravity.CENTER);
+            canvas.addView(image, imageParams);
+            canvas.post(() -> {
+                image.setTranslationX(layer.anchorX * canvas.getWidth() * 0.34f);
+                image.setTranslationY(-layer.anchorY * canvas.getHeight() * 0.34f);
+            });
+
             LinearLayout holder = new LinearLayout(this);
             holder.setOrientation(LinearLayout.VERTICAL);
             holder.setPadding(dp(12), dp(8), dp(12), dp(8));
-            holder.addView(image, full(250));
-            holder.addView(label("Timeline: " + shortTime(layer.startMs) + "–"
+            holder.addView(canvas, full(190));
+            holder.addView(label("Canvas preview • " + shortTime(layer.startMs) + "–"
                     + shortTime(layer.endMs) + "  •  Size: " + Math.round(layer.scale * 100)
                     + "%  •  Opacity: " + Math.round(layer.opacity * 100) + "%"
                     + "  •  Rotation: " + layer.rotationDegrees + "°", 12, MUTED, false), full(-2));
