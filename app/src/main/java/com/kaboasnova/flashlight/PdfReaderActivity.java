@@ -359,11 +359,22 @@ public class PdfReaderActivity extends Activity {
         void setMode(String value){mode=value;}
         void undoLastStroke(){
             if(activeStroke!=null){activeStroke=null;invalidate();return;}
-            if(strokes.isEmpty()){toast("There is no annotation stroke to undo.");return;}
-            strokes.remove(strokes.size()-1);
-            savePage(pageIndex);
-            invalidate();
-            toast("Last annotation stroke undone.");
+            if(!strokes.isEmpty()){
+                strokes.remove(strokes.size()-1);
+                savePage(pageIndex);
+                invalidate();
+                toast("Last annotation stroke undone.");
+                return;
+            }
+            ArrayList<PdfComment> comments=pageComments.get(pageIndex);
+            if(comments!=null&&!comments.isEmpty()){
+                comments.remove(comments.size()-1);
+                if(comments.isEmpty())pageComments.remove(pageIndex);
+                invalidate();
+                toast("Last PDF comment undone.");
+                return;
+            }
+            toast("There is no annotation to undo.");
         }
         void clear(){strokes.clear();pageAnnotations.remove(pageIndex);pageComments.remove(pageIndex);activeStroke=null;invalidate();}
         @Override protected void onDraw(Canvas canvas){
