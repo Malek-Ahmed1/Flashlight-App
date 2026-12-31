@@ -242,14 +242,33 @@ public class PdfReaderActivity extends Activity {
         final Uri target=data.getData();
         annotationView.savePage(pageIndex);
         new Thread(() -> {
-            try(OutputStream out=getContentResolver().openOutputStream(target)) {
-                if(out==null) throw new Exception("Cannot create output");
-                writeAnnotatedPdf(out);
-                runOnUiThread(() -> toast("Annotated PDF saved."));
+            File verifiedFile=null;
+            try {
+                verifiedFile=File.createTempFile("kaboas-pdf-verified-",".pdf",getCacheDir());
+                try(OutputStream tempOut=new FileOutputStream(verifiedFile)) {
+                    writeAnnotatedPdf(tempOut);
+                }
+                int expectedPages;
+                try(PDDocument check=PDDocument.load(verifiedFile)) {
+                    expectedPages=check.getNumberOfPages();
+                    if(expectedPages<1) throw new Exception("The exported PDF has no pages.");
+                }
+                try(InputStream in=new java.io.FileInputStream(verifiedFile);
+                    OutputStream out=getContentResolver().openOutputStream(target)) {
+                    if(out==null) throw new Exception("Cannot create output");
+                    byte[] buffer=new byte[16384];
+                    int count;
+                    while((count=in.read(buffer))!=-1) out.write(buffer,0,count);
+                    out.flush();
+                }
+                final int pageCount=expectedPages;
+                runOnUiThread(() -> toast("PDF exported and verified ("+pageCount+" pages)."));
             } catch(Exception e) {
-                runOnUiThread(() -> toast("Could not save annotated PDF."));
+                runOnUiThread(() -> toast("PDF export or verification failed: "+e.getMessage()));
+            } finally {
+                if(verifiedFile!=null && verifiedFile.exists()) verifiedFile.delete();
             }
-        },"pdf-annotation-export").start();
+        },"pdf-verified-export").start();
     }
 
     private void writeAnnotatedPdf(OutputStream output) throws Exception {
