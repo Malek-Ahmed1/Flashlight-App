@@ -123,7 +123,7 @@ public class PdfToolsActivity extends Activity {
         save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("application/pdf");
         String outputName="merge".equals(operation)?"KaboasNova-Merged.pdf":"reorder".equals(operation)?"KaboasNova-Reordered.pdf":"rotate".equals(operation)?"KaboasNova-Rotated.pdf":"KaboasNova-Extracted.pdf";
         save.putExtra(Intent.EXTRA_TITLE,outputName);
-        startActivityForResult(save,SAVE_PDF);
+        ExportAdGate.showThen(this, () -> startActivityForResult(save,SAVE_PDF));
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
