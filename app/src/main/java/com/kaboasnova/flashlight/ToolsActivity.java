@@ -12,6 +12,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.media.MediaMetadataRetriever;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
