@@ -75,6 +75,7 @@ public class ToolsActivity extends Activity {
     private String currentTool = "home";
     private final String prefsName = "kaboas_nova_tools";
     private Bitmap editedBitmap;
+    private Bitmap photoPreviewBitmap;
     private static class PhotoLayer {
         String fileName;
         String name;
@@ -860,6 +861,14 @@ public class ToolsActivity extends Activity {
 
     // ---------------- Image editor ----------------
 
+    private void setPhotoPreview(ImageView preview, Bitmap bitmap, boolean ownsBitmap) {
+        if (photoPreviewBitmap != null && photoPreviewBitmap != bitmap && !photoPreviewBitmap.isRecycled()) {
+            photoPreviewBitmap.recycle();
+        }
+        photoPreviewBitmap = ownsBitmap ? bitmap : null;
+        preview.setImageBitmap(bitmap);
+    }
+
     private void showImageEditor() {
         currentTool = "image";
         startPage("Image Editor");
@@ -877,8 +886,7 @@ public class ToolsActivity extends Activity {
         } else preview.setImageBitmap(editedBitmap);
         Bitmap initialComposite = composePhotoLayers();
         if (initialComposite != null) {
-            preview.setImageBitmap(initialComposite);
-            initialComposite.recycle();
+            setPhotoPreview(preview, initialComposite, true);
         }
         gap(10);
         addButton("Choose image", true, () -> {
@@ -897,7 +905,7 @@ public class ToolsActivity extends Activity {
         editedBitmap.recycle();
             editedBitmap = next;
             saveImageProject();
-            preview.setImageBitmap(editedBitmap);
+            setPhotoPreview(preview, editedBitmap, false);
         });
         addButton("Black & white", false, () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
@@ -1665,11 +1673,10 @@ public class ToolsActivity extends Activity {
         for (int i = 0; i < body.getChildCount(); i++) {
             View v = body.getChildAt(i);
             if (v instanceof ImageView) {
-                ((ImageView) v).setImageBitmap(display);
+                setPhotoPreview((ImageView) v, display, composite != null);
                 break;
             }
         }
-        if (composite != null) composite.recycle();
     }
 
     private void toast(String message) {
@@ -1684,6 +1691,10 @@ public class ToolsActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (photoPreviewBitmap != null && !photoPreviewBitmap.isRecycled()) {
+            photoPreviewBitmap.recycle();
+            photoPreviewBitmap = null;
+        }
         if (editedBitmap != null && !editedBitmap.isRecycled()) {
             editedBitmap.recycle();
             editedBitmap = null;
