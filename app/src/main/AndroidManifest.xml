@@ -17,7 +17,7 @@
         android:allowBackup="true"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/icon"
-        android:label="Kaboas Nova Flashlight"
+        android:label="Kaboas Nova"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
 
@@ -32,6 +32,8 @@
             android:name=".ScreenRecordService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <activity android:name=".ToolsActivity" android:exported="false" />
 
         <activity
             android:name=".MainActivity"
