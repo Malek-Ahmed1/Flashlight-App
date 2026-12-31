@@ -102,6 +102,8 @@ public class VideoStudioActivity extends Activity {
     private File exportedVideo;
     private Transformer transformer;
     private boolean exporting;
+    private boolean exportCancelRequested;
+    private Button cancelExportButton;
 
     private static class ImageLayer {
         String uri;
@@ -1341,13 +1343,17 @@ public class VideoStudioActivity extends Activity {
             String safeName = safeFileName(projectName.getText().toString());
             exportedVideo = new File(folder, safeName + "-" + System.currentTimeMillis() + ".mp4");
             exporting = true;
+            exportCancelRequested = false;
             setStatus("Exporting timeline to MP4… keep the app open.");
+            cancelExportButton = action("Cancel Export", false, this::cancelExport);
+            content.addView(cancelExportButton, full(48));
             transformer = new Transformer.Builder(this)
                     .addListener(new Transformer.Listener() {
                         @Override
                         public void onCompleted(Composition exportedComposition, ExportResult result) {
                             exporting = false;
                             transformer = null;
+                            removeCancelExportButton();
                             clearActiveExportBitmaps();
                             setStatus("Export complete. Save the MP4 to your phone below.");
                             content.addView(action("Save MP4 to Phone", true, VideoStudioActivity.this::chooseExportDestination),
@@ -1359,10 +1365,17 @@ public class VideoStudioActivity extends Activity {
                         public void onError(Composition failedComposition, ExportResult result, ExportException exception) {
                             exporting = false;
                             transformer = null;
+                            removeCancelExportButton();
                             clearActiveExportBitmaps();
-                            setStatus("Export failed: " + exception.getErrorCodeName());
-                            if (exportedVideo != null && exportedVideo.exists()) exportedVideo.delete();
-                            toast("Export failed. Try compatible source videos or shorter clips.");
+                            if (exportCancelRequested) {
+                                setStatus("Export cancelled. Your project is still saved.");
+                                if (exportedVideo != null && exportedVideo.exists()) exportedVideo.delete();
+                                toast("Export cancelled.");
+                            } else {
+                                setStatus("Export failed: " + exception.getErrorCodeName());
+                                if (exportedVideo != null && exportedVideo.exists()) exportedVideo.delete();
+                                toast("Export failed. Try compatible source videos or shorter clips.");
+                            }
                         }
                     })
                     .build();
@@ -1370,9 +1383,40 @@ public class VideoStudioActivity extends Activity {
         } catch (Exception e) {
             exporting = false;
             transformer = null;
+            removeCancelExportButton();
             clearActiveExportBitmaps();
             setStatus("Could not start export: " + e.getMessage());
             toast("Could not create the MP4 export.");
+        }
+    }
+
+    private void cancelExport() {
+        if (!exporting || transformer == null) {
+            toast("There is no active export to cancel.");
+            return;
+        }
+        exportCancelRequested = true;
+        cancelExportButton.setEnabled(false);
+        cancelExportButton.setText("Cancelling…");
+        setStatus("Cancelling export safely…");
+        try {
+            transformer.cancel();
+        } catch (Exception e) {
+            exportCancelRequested = false;
+            if (cancelExportButton != null) {
+                cancelExportButton.setEnabled(true);
+                cancelExportButton.setText("Cancel Export");
+            }
+            toast("Could not cancel the export.");
+        }
+    }
+
+    private void removeCancelExportButton() {
+        if (cancelExportButton != null) {
+            if (cancelExportButton.getParent() instanceof ViewGroup) {
+                ((ViewGroup) cancelExportButton.getParent()).removeView(cancelExportButton);
+            }
+            cancelExportButton = null;
         }
     }
 
