@@ -13,6 +13,8 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.Handler;
+import android.widget.Toast;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import java.io.File;
@@ -30,6 +32,8 @@ public class ScreenRecordService extends Service {
     private MediaRecorder recorder;
     private VirtualDisplay virtualDisplay;
     private File outputFile;
+    public static volatile boolean isRecording = false;
+    public static volatile String lastError = null;
     private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
         @Override public void onStop() {
             stopRecording();
@@ -59,8 +63,13 @@ public class ScreenRecordService extends Service {
                 projection = manager.getMediaProjection(resultCode, resultData);
                 projection.registerCallback(projectionCallback, new android.os.Handler(getMainLooper()));
                 startRecording();
+                lastError = null;
             } catch (Exception e) {
+                lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 stopRecording();
+                if (outputFile != null && outputFile.exists() && outputFile.length() < 1024) outputFile.delete();
+                new Handler(getMainLooper()).post(() -> Toast.makeText(this,
+                        "Screen recording failed: " + lastError, Toast.LENGTH_LONG).show());
                 stopSelf();
             }
         }
@@ -95,6 +104,7 @@ public class ScreenRecordService extends Service {
                 width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 recorder.getSurface(), null, null);
         recorder.start();
+        isRecording = true;
     }
 
     private void createNotificationChannel() {
@@ -115,6 +125,7 @@ public class ScreenRecordService extends Service {
     }
 
     private void stopRecording() {
+        isRecording = false;
         if (virtualDisplay != null) { virtualDisplay.release(); virtualDisplay = null; }
         if (recorder != null) {
             try { recorder.stop(); } catch (RuntimeException ignored) { }
@@ -124,7 +135,10 @@ public class ScreenRecordService extends Service {
         }
         MediaProjection activeProjection = projection;
         projection = null;
-        if (activeProjection != null) activeProjection.stop();
+        if (activeProjection != null) {
+            try { activeProjection.unregisterCallback(projectionCallback); } catch (RuntimeException ignored) { }
+            activeProjection.stop();
+        }
         stopForeground(true);
     }
 
