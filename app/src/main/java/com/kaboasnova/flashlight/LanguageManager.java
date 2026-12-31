@@ -80,6 +80,37 @@ public final class LanguageManager {
             case "Choose video": return "اختر فيديو";
             case "Trim video and export MP4": return "قص الفيديو وتصديره MP4";
             case "Get weather": return "عرض الطقس";
+            case "Studio Library": return "مكتبة الاستوديو";
+            case "Saved projects": return "المشروعات المحفوظة";
+            case "Saved edits stay inside Kaboas Nova until you export them.": return "تظل التعديلات محفوظة داخل كابواس نوفا حتى تصديرها.";
+            case "No saved projects yet. Edit a photo, export a video or record audio first.": return "لا توجد مشروعات بعد. عدّل صورة أو صدّر فيديو أو سجّل صوتًا أولًا.";
+            case "Export to phone": return "تصدير إلى الهاتف";
+            case "Screen & Voice": return "تسجيل الشاشة والصوت";
+            case "Screen and voice capture": return "تسجيل الشاشة والصوت";
+            case "Compass & Qibla": return "البوصلة والقبلة";
+            case "Direction to the Kaaba": return "اتجاه الكعبة";
+            case "Voice Effects": return "مؤثرات الصوت";
+            case "Change recorded voice": return "تغيير الصوت المسجل";
+            case "Mirror horizontally": return "عكس أفقي";
+            case "Crop to square": return "قص مربع";
+            case "Increase brightness": return "زيادة السطوع";
+            case "Decrease brightness": return "تقليل السطوع";
+            case "Sepia photo filter": return "فلتر سيبيا";
+            case "Boost color": return "تعزيز الألوان";
+            case "Enter text to place on image": return "اكتب النص الذي تريد إضافته للصورة";
+            case "Add": return "إضافة";
+            case "Record & replay privately": return "تسجيل وتشغيل داخل التطبيق";
+            case "Recordings and edited files": return "التسجيلات والملفات المعدلة";
+            case "RECORD & IMPORT": return "تسجيل واستيراد";
+            case "MY LIBRARY": return "مكتبتي";
+            case "COMPASS & QIBLA": return "البوصلة والقبلة";
+            case "START SCREEN RECORDING": return "بدء تسجيل الشاشة";
+            case "STOP SCREEN RECORDING": return "إيقاف تسجيل الشاشة";
+            case "START VOICE RECORDING": return "بدء تسجيل الصوت";
+            case "STOP VOICE RECORDING": return "إيقاف تسجيل الصوت";
+            case "OPEN RECORDINGS LIBRARY": return "فتح مكتبة التسجيلات";
+            case "CHANGE VOICE OF SELECTED FILE": return "تغيير صوت الملف المحدد";
+            case "CALCULATE QIBLA": return "حساب اتجاه القبلة";
             default: return value;
         }
     }
