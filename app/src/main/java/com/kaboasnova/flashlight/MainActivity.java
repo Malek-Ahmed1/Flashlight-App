@@ -316,7 +316,14 @@ public class MainActivity extends Activity {
             else startService(start);
             screenRecording = true;
             screenRecordButton.setText(LanguageManager.t(this, "STOP SCREEN RECORDING"));
-            Toast.makeText(this, "Screen recording started.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Screen recording starting...", Toast.LENGTH_SHORT).show();
+            handler.postDelayed(() -> {
+                if (!ScreenRecordService.isRecording) {
+                    screenRecording = false;
+                    if (screenRecordButton != null) screenRecordButton.setText(
+                            LanguageManager.t(this, "START SCREEN RECORDING"));
+                }
+            }, 2200);
         } else if (requestCode == REQ_SCREEN_CAPTURE) {
             Toast.makeText(this, "Screen recording permission was cancelled.", Toast.LENGTH_SHORT).show();
         }
@@ -1041,6 +1048,15 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Camera permission granted. Tap the feature again to start.", Toast.LENGTH_SHORT).show();
         } else if (requestCode == CAMERA_PERMISSION_REQUEST) {
             Toast.makeText(this, "Camera permission was denied.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (screenRecording && !ScreenRecordService.isRecording) {
+            screenRecording = false;
+            if (screenRecordButton != null) screenRecordButton.setText(
+                    LanguageManager.t(this, "START SCREEN RECORDING"));
         }
     }
 
