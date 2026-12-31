@@ -24,6 +24,8 @@ public class DocxReaderActivity extends Activity {
     private EditText content;
     private static final int SAVE_DOCX=91;
 
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(10,16,29));
@@ -31,21 +33,21 @@ public class DocxReaderActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(18,18,18,18);
         root.setBackgroundColor(Color.rgb(10,16,29));
-        TextView title=new TextView(this); title.setText("DOCX Text Editor"); title.setTextSize(21);
+        TextView title=new TextView(this); title.setText(LanguageManager.t(this, "DOCX Text Editor")); title.setTextSize(21);
         title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(title,new LinearLayout.LayoutParams(-1,48));
         TextView warning=new TextView(this);
-        warning.setText("Text-only editing: saving creates a clean DOCX copy. Original formatting, tables and images are not preserved.");
+        warning.setText(LanguageManager.t(this, "Text-only editing: saving creates a clean DOCX copy. Original formatting, tables and images are not preserved."));
         warning.setTextColor(Color.rgb(255,190,120)); warning.setTextSize(12);
         root.addView(warning,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);
         content=new EditText(this); content.setTextColor(Color.rgb(242,247,255));
-        content.setHint("Document text"); content.setTextSize(16);
+        content.setHint(LanguageManager.t(this, "Document text")); content.setTextSize(16);
         content.setGravity(Gravity.TOP|Gravity.START); content.setPadding(8,12,8,30);
         content.setMinLines(10);
         scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        Button save=new Button(this); save.setText("Save edited DOCX copy");
+        Button save=new Button(this); save.setText(LanguageManager.t(this, "Save edited DOCX copy"));
         root.addView(save,new LinearLayout.LayoutParams(-1,56));
         save.setOnClickListener(v -> {
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -56,7 +58,7 @@ public class DocxReaderActivity extends Activity {
         });
         setContentView(root);
         try { content.setText(readDocx(getIntent().getData())); }
-        catch(Exception e) { Toast.makeText(this,"Could not read this DOCX file.",Toast.LENGTH_LONG).show(); finish(); }
+        catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Could not read this DOCX file."),Toast.LENGTH_LONG).show(); finish(); }
     }
 
     private String readDocx(Uri uri) throws Exception {
@@ -118,7 +120,7 @@ public class DocxReaderActivity extends Activity {
             xml.append("</w:body></w:document>");
             addEntry(zip,"word/document.xml",xml.toString());
             zip.finish();
-            Toast.makeText(this,"Edited DOCX copy saved.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,LanguageManager.t(this, "Edited DOCX copy saved."),Toast.LENGTH_LONG).show();
         } catch(Exception e) {
             Toast.makeText(this,"Could not save DOCX: "+e.getMessage(),Toast.LENGTH_LONG).show();
         }
