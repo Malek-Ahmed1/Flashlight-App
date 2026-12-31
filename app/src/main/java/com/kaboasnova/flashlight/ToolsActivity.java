@@ -83,6 +83,11 @@ public class ToolsActivity extends Activity {
     private TextView videoStatus;
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LanguageManager.wrap(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
@@ -239,9 +244,28 @@ public class ToolsActivity extends Activity {
                 "Word Reader", "Open DOC / DOCX", () -> openDocument("word"));
         addToolRow("Image Editor", "Rotate & grayscale", () -> showImageEditor(),
                 "Video Editor", "Trim & export MP4", () -> showVideoEditor());
+        addButton("Settings  •  Language", false, () -> showSettings());
 
         TextView foot = text("Files stay on your phone. Weather needs internet.", 12, MUTED, false);
         body.addView(foot, lp(-1, 42));
+    }
+
+
+    // ---------------- App settings ----------------
+
+    private void showSettings() {
+        currentTool = "settings";
+        startPage("Settings");
+        addLabel("Application language");
+        addLabel("English is the default language. Choose Arabic to switch the app language.");
+        addButton("English", "en".equals(LanguageManager.getLanguage(this)), () -> changeLanguage("en"));
+        addButton("العربية", "ar".equals(LanguageManager.getLanguage(this)), () -> changeLanguage("ar"));
+        addLabel("The language choice is saved on this device.");
+    }
+
+    private void changeLanguage(String language) {
+        LanguageManager.setLanguage(this, language);
+        recreate();
     }
 
     // ---------------- Calculator ----------------
