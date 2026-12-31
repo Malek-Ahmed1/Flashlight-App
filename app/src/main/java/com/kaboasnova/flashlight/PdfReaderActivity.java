@@ -39,6 +39,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationText;
 
 public class PdfReaderActivity extends Activity {
     private static final int CREATE_ANNOTATED_PDF = 7412;
@@ -54,6 +55,7 @@ public class PdfReaderActivity extends Activity {
     private AnnotationView annotationView;
     private String drawMode = "pen";
     private final Map<Integer, ArrayList<AnnotationView.Stroke>> pageAnnotations = new HashMap<>();
+    private final Map<Integer, ArrayList<PdfComment>> pageComments = new HashMap<>();
 
     @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
 
@@ -86,6 +88,9 @@ public class PdfReaderActivity extends Activity {
         editBar.addView(clear,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(export,new LinearLayout.LayoutParams(0,46,1.35f));
         root.addView(editBar);
+        Button comment=button("Comment on page");
+        root.addView(comment,new LinearLayout.LayoutParams(-1,44));
+        comment.setOnClickListener(v->{drawMode="comment";annotationView.setMode(drawMode);toast("Tap the page where the comment should appear.");});
         pageImage = new ImageView(this);
         pageImage.setAdjustViewBounds(true);
         pageImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -202,7 +207,8 @@ public class PdfReaderActivity extends Activity {
             for(int i=0;i<document.getNumberOfPages();i++){
                 PDPage page=document.getPage(i);
                 ArrayList<AnnotationView.Stroke> pageStrokes=pageAnnotations.get(i);
-                if(pageStrokes==null || pageStrokes.isEmpty()) continue;
+                ArrayList<PdfComment> comments=pageComments.get(i);
+                if((pageStrokes==null || pageStrokes.isEmpty()) && (comments==null || comments.isEmpty())) continue;
                 PDRectangle crop=page.getCropBox();
                 float pageWidth=crop.getWidth();
                 float pageHeight=crop.getHeight();
@@ -211,7 +217,7 @@ public class PdfReaderActivity extends Activity {
                 int rotation=((page.getRotation()%360)+360)%360;
                 float displayWidth=(rotation==90||rotation==270)?pageHeight:pageWidth;
                 try(PDPageContentStream stream=new PDPageContentStream(document,page,PDPageContentStream.AppendMode.APPEND,true,true)){
-                    for(AnnotationView.Stroke stroke:pageStrokes){
+                    if(pageStrokes!=null) for(AnnotationView.Stroke stroke:pageStrokes){
                         if(stroke.points.size()<2) continue;
                         if(stroke.highlight){
                             stream.setGraphicsStateParameters(highlightState);
@@ -235,10 +241,41 @@ public class PdfReaderActivity extends Activity {
                         stream.stroke();
                     }
                 }
+                if(comments!=null) for(PdfComment comment:comments) {
+                    PointF anchor=mapToPdf(comment.x,comment.y,rotation,pageLeft,pageBottom,pageWidth,pageHeight);
+                    PDAnnotationText note=new PDAnnotationText();
+                    note.setContents(comment.text);
+                    note.setOpen(false);
+                    note.setRectangle(new PDRectangle(anchor.x,anchor.y,24f,24f));
+                    page.getAnnotations().add(note);
+                }
             }
             document.save(output);
             output.flush();
         }
+    }
+
+    private static class PdfComment {
+        final float x,y;
+        final String text;
+        PdfComment(float x,float y,String text){this.x=x;this.y=y;this.text=text;}
+    }
+
+    private void promptComment() {
+        EditText input=new EditText(this);
+        input.setHint("Write a comment");
+        new AlertDialog.Builder(this).setTitle("Add PDF comment").setView(input)
+                .setNegativeButton("Cancel",(d,w)->{drawMode="pen";annotationView.setMode(drawMode);})
+                .setPositiveButton("Add",(d,w)->{
+                    String value=input.getText().toString().trim();
+                    if(!value.isEmpty()){
+                        ArrayList<PdfComment> list=pageComments.get(pageIndex);
+                        if(list==null){list=new ArrayList<>();pageComments.put(pageIndex,list);}
+                        list.add(new PdfComment(annotationView.lastX,annotationView.lastY,value));
+                        annotationView.invalidate();
+                    }
+                    drawMode="pen";annotationView.setMode(drawMode);
+                }).show();
     }
 
     private PointF mapToPdf(float x,float y,int rotation,float left,float bottom,float width,float height) {
@@ -260,6 +297,7 @@ public class PdfReaderActivity extends Activity {
         private final ArrayList<Stroke> strokes=new ArrayList<>();
         private Stroke activeStroke;
         private String mode="pen";
+        float lastX=0.08f,lastY=0.08f;
         AnnotationView(){super(PdfReaderActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         void savePage(int index){pageAnnotations.put(index,new ArrayList<>(strokes));}
         void loadPage(int index){strokes.clear();ArrayList<Stroke> saved=pageAnnotations.get(index);if(saved!=null)strokes.addAll(saved);activeStroke=null;invalidate();}
@@ -269,6 +307,12 @@ public class PdfReaderActivity extends Activity {
             super.onDraw(canvas);
             for(Stroke stroke:strokes) drawStroke(canvas,stroke);
             if(activeStroke!=null) drawStroke(canvas,activeStroke);
+            ArrayList<PdfComment> comments=pageComments.get(pageIndex);
+            if(comments!=null) {
+                Paint marker=new Paint(Paint.ANTI_ALIAS_FLAG);marker.setColor(0xFFFFD54F);marker.setStyle(Paint.Style.FILL);
+                Paint letter=new Paint(Paint.ANTI_ALIAS_FLAG);letter.setColor(Color.BLACK);letter.setTextSize(18f);letter.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                for(PdfComment note:comments){float x=note.x*getWidth(),y=note.y*getHeight();canvas.drawCircle(x,y,13f,marker);canvas.drawText("C",x-5f,y+6f,letter);}
+            }
         }
         private void drawStroke(Canvas canvas,Stroke stroke){
             if(stroke.points.size()<2)return;
@@ -285,6 +329,10 @@ public class PdfReaderActivity extends Activity {
         @Override public boolean onTouchEvent(MotionEvent event){
             float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
             float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
+            if("comment".equals(mode)){
+                if(event.getAction()==MotionEvent.ACTION_UP){lastX=x;lastY=y;post(()->promptComment());}
+                return true;
+            }
             if(event.getAction()==MotionEvent.ACTION_DOWN){
                 activeStroke=new Stroke("highlight".equals(mode),("highlight".equals(mode)?24f:4.5f)/Math.max(1f,getWidth()));
                 activeStroke.points.add(new PointF(x,y));invalidate();return true;
