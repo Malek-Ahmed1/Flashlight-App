@@ -27,6 +27,7 @@ public final class ExportAdGate {
     private static volatile boolean initialized;
     private static volatile boolean initializing;
     private static volatile long lastDisplayedAt;
+    private static final AtomicBoolean adInProgress = new AtomicBoolean(false);
 
     private ExportAdGate() { }
 
@@ -75,8 +76,13 @@ public final class ExportAdGate {
             MAIN.post(waitForSdk[0]);
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = android.os.SystemClock.elapsedRealtime();
         if (lastDisplayedAt != 0L && now - lastDisplayedAt < COOLDOWN_MS) {
+            continueExport.run();
+            return;
+        }
+        // A second export while an interstitial is loading/showing must not queue another ad.
+        if (!adInProgress.compareAndSet(false, true)) {
             continueExport.run();
             return;
         }
@@ -85,7 +91,11 @@ public final class ExportAdGate {
         Runnable proceed = () -> {
             if (!continued.compareAndSet(false, true)) return;
             MAIN.removeCallbacksAndMessages(continued);
-            if (!activity.isFinishing()) activity.runOnUiThread(continueExport);
+            adInProgress.set(false);
+            if (!activity.isFinishing()
+                    && !(android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) {
+                activity.runOnUiThread(continueExport);
+            }
         };
         MAIN.postAtTime(() -> proceed.run(), continued, android.os.SystemClock.uptimeMillis() + FAIL_OPEN_TIMEOUT_MS);
 
@@ -102,7 +112,7 @@ public final class ExportAdGate {
                         try {
                             ad.showAd(new AdDisplayListener() {
                                 @Override public void adHidden(Ad hidden) { proceed.run(); }
-                                @Override public void adDisplayed(Ad displayed) { lastDisplayedAt = System.currentTimeMillis(); }
+                                @Override public void adDisplayed(Ad displayed) { lastDisplayedAt = android.os.SystemClock.elapsedRealtime(); }
                                 @Override public void adClicked(Ad clicked) { }
                                 @Override public void adNotDisplayed(Ad notDisplayed) { proceed.run(); }
                             });
