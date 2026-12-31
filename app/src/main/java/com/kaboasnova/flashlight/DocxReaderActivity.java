@@ -268,7 +268,7 @@ public class DocxReaderActivity extends Activity {
     }
 
     private String unescapeXml(String value) {
-        return value.replace("&lt;","<").replace("&gt;",">").replace("&quot;","\\"")
+        return value.replace("&lt;","<").replace("&gt;",">").replace("&quot;","\"")
                 .replace("&apos;","'").replace("&amp;","&");
     }
 
