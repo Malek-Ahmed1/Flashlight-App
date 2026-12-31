@@ -22,6 +22,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ScrollView;
@@ -102,6 +103,8 @@ public class VideoStudioActivity extends Activity {
         long startMs;
         long endMs;
         float scale = 0.42f;
+        float opacity = 1f;
+        int rotationDegrees = 0;
         float anchorX = 0f;
         float anchorY = -0.72f;
 
@@ -112,6 +115,8 @@ public class VideoStudioActivity extends Activity {
             item.put("start", startMs);
             item.put("end", endMs);
             item.put("scale", scale);
+            item.put("opacity", opacity);
+            item.put("rotation", rotationDegrees);
             item.put("anchorX", anchorX);
             item.put("anchorY", anchorY);
             return item;
@@ -544,7 +549,7 @@ public class VideoStudioActivity extends Activity {
             LinearLayout.LayoutParams blockParams = new LinearLayout.LayoutParams(dp(130), dp(62));
             blockParams.setMargins(0, 0, dp(6), 0);
             imageTrackBlocks.addView(block, blockParams);
-            block.setOnClickListener(v -> editImageLayer(position));
+            block.setOnClickListener(v -> previewImageLayer(position));
 
             LinearLayout row = verticalCard();
             LinearLayout heading = horizontal();
@@ -555,13 +560,16 @@ public class VideoStudioActivity extends Activity {
             name.setMaxLines(1);
             nameBox.addView(name, full(24));
             nameBox.addView(label(shortTime(layer.startMs) + " → " + shortTime(layer.endMs)
-                    + "  •  " + Math.round(layer.scale * 100) + "% size", 11, MUTED, false));
+                    + "  •  " + Math.round(layer.scale * 100) + "% size"
+                    + "  •  " + Math.round(layer.opacity * 100) + "% opacity"
+                    + "  •  " + layer.rotationDegrees + "°", 11, MUTED, false));
             heading.addView(nameBox, new LinearLayout.LayoutParams(0, -2, 1));
             heading.addView(action("Edit", false, () -> editImageLayer(position)),
                     new LinearLayout.LayoutParams(dp(72), dp(40)));
             row.addView(heading, full(-2));
 
             LinearLayout controls = horizontal();
+            controls.addView(action("Preview", false, () -> previewImageLayer(position)), weight(1, 40));
             controls.addView(action("Position", false, () -> chooseImagePosition(position)), weight(1, 40));
             controls.addView(action("↑", false, () -> moveImageLayer(position, -1)), weight(1, 40));
             controls.addView(action("↓", false, () -> moveImageLayer(position, 1)), weight(1, 40));
@@ -587,12 +595,18 @@ public class VideoStudioActivity extends Activity {
         EditText start = numberField(String.format(Locale.US, "%.2f", layer.startMs / 1000.0));
         EditText end = numberField(String.format(Locale.US, "%.2f", layer.endMs / 1000.0));
         EditText scale = numberField(String.format(Locale.US, "%.2f", layer.scale));
+        EditText opacity = numberField(String.format(Locale.US, "%.2f", layer.opacity));
+        EditText rotation = numberField(String.valueOf(layer.rotationDegrees));
         form.addView(label("Start on timeline (seconds)", 12, MUTED, true));
         form.addView(start, full(48));
         form.addView(label("End on timeline (seconds)", 12, MUTED, true));
         form.addView(end, full(48));
         form.addView(label("Scale (0.10–1.50)", 12, MUTED, true));
         form.addView(scale, full(48));
+        form.addView(label("Opacity (0.05–1.00)", 12, MUTED, true));
+        form.addView(opacity, full(48));
+        form.addView(label("Rotation (0–359 degrees)", 12, MUTED, true));
+        form.addView(rotation, full(48));
         new AlertDialog.Builder(this)
                 .setTitle("Edit Image Layer")
                 .setView(form)
@@ -602,17 +616,56 @@ public class VideoStudioActivity extends Activity {
                         double a = Double.parseDouble(start.getText().toString().trim());
                         double b = Double.parseDouble(end.getText().toString().trim());
                         double sc = Double.parseDouble(scale.getText().toString().trim());
-                        if (a < 0 || b <= a || sc < 0.10 || sc > 1.50) throw new IllegalArgumentException();
+                        double op = Double.parseDouble(opacity.getText().toString().trim());
+                        int rot = Integer.parseInt(rotation.getText().toString().trim());
+                        if (a < 0 || b <= a || sc < 0.10 || sc > 1.50
+                                || op < 0.05 || op > 1.0 || rot < 0 || rot > 359) {
+                            throw new IllegalArgumentException();
+                        }
                         layer.startMs = (long) (a * 1000);
                         layer.endMs = (long) (b * 1000);
                         layer.scale = (float) sc;
+                        layer.opacity = (float) op;
+                        layer.rotationDegrees = rot;
                         renderTimeline();
                         saveSession();
                         setStatus("Image layer timing and size updated.");
                     } catch (Exception e) {
-                        toast("Enter valid times and a scale between 0.10 and 1.50.");
+                        toast("Check the time range, scale, opacity and rotation values.");
                     }
                 }).show();
+    }
+
+    private void previewImageLayer(int index) {
+        if (index < 0 || index >= imageLayers.size()) return;
+        ImageLayer layer = imageLayers.get(index);
+        try {
+            Bitmap bitmap = decodeImageForExport(layer);
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setAdjustViewBounds(true);
+            LinearLayout holder = new LinearLayout(this);
+            holder.setOrientation(LinearLayout.VERTICAL);
+            holder.setPadding(dp(12), dp(8), dp(12), dp(8));
+            holder.addView(image, full(250));
+            holder.addView(label("Timeline: " + shortTime(layer.startMs) + "–"
+                    + shortTime(layer.endMs) + "  •  Size: " + Math.round(layer.scale * 100)
+                    + "%  •  Opacity: " + Math.round(layer.opacity * 100) + "%"
+                    + "  •  Rotation: " + layer.rotationDegrees + "°", 12, MUTED, false), full(-2));
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle(layer.name)
+                    .setView(holder)
+                    .setPositiveButton("Close", null)
+                    .create();
+            dialog.setOnDismissListener(d -> {
+                image.setImageDrawable(null);
+                if (!bitmap.isRecycled()) bitmap.recycle();
+            });
+            dialog.show();
+        } catch (Exception e) {
+            toast("Could not preview this image. Re-add it from the file picker.");
+        }
     }
 
     private void chooseImagePosition(int index) {
@@ -848,6 +901,8 @@ public class VideoStudioActivity extends Activity {
                         StaticOverlaySettings imageSettings = new StaticOverlaySettings.Builder()
                                 .setBackgroundFrameAnchor(layer.anchorX, layer.anchorY)
                                 .setScale(layer.scale, layer.scale)
+                                .setAlphaScale(layer.opacity)
+                                .setRotationDegrees(layer.rotationDegrees)
                                 .build();
                         frameOverlays.add(new TimedBitmapOverlay(
                                 prepared.bitmap, prepared.transparent,
@@ -1087,6 +1142,8 @@ public class VideoStudioActivity extends Activity {
                 layer.startMs = Math.max(0, item.optLong("start", 0));
                 layer.endMs = Math.max(layer.startMs + 1, item.optLong("end", 30000));
                 layer.scale = (float) Math.max(0.10, Math.min(1.50, item.optDouble("scale", 0.42)));
+                layer.opacity = (float) Math.max(0.05, Math.min(1.0, item.optDouble("opacity", 1.0)));
+                layer.rotationDegrees = ((item.optInt("rotation", 0) % 360) + 360) % 360;
                 layer.anchorX = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorX", 0f)));
                 layer.anchorY = Math.max(-1f, Math.min(1f, (float) item.optDouble("anchorY", -0.72f)));
                 imageLayers.add(layer);
