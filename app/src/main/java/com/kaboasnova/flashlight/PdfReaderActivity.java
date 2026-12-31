@@ -30,6 +30,8 @@ public class PdfReaderActivity extends Activity {
     private Bitmap currentBitmap;
     private float zoom = 1.0f;
 
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(10,16,29));
@@ -40,8 +42,8 @@ public class PdfReaderActivity extends Activity {
         root.setBackgroundColor(Color.rgb(10,16,29));
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        Button prev = new Button(this); prev.setText("Previous");
-        Button next = new Button(this); next.setText("Next");
+        Button prev = new Button(this); prev.setText(LanguageManager.t(this, "Previous"));
+        Button next = new Button(this); next.setText(LanguageManager.t(this, "Next"));
         pageLabel = new TextView(this); pageLabel.setTextColor(Color.WHITE);
         pageLabel.setGravity(Gravity.CENTER);
         bar.addView(prev,new LinearLayout.LayoutParams(0,52,1));
@@ -50,9 +52,9 @@ public class PdfReaderActivity extends Activity {
         root.addView(bar);
         LinearLayout zoomBar=new LinearLayout(this);
         zoomBar.setGravity(Gravity.CENTER);
-        Button zoomOut=new Button(this); zoomOut.setText("−");
-        Button zoomIn=new Button(this); zoomIn.setText("+");
-        Button jump=new Button(this); jump.setText("Go to page");
+        Button zoomOut=new Button(this); zoomOut.setText(LanguageManager.t(this, "−"));
+        Button zoomIn=new Button(this); zoomIn.setText(LanguageManager.t(this, "+"));
+        Button jump=new Button(this); jump.setText(LanguageManager.t(this, "Go to page"));
         zoomBar.addView(zoomOut,new LinearLayout.LayoutParams(0,48,1));
         zoomBar.addView(jump,new LinearLayout.LayoutParams(0,48,2));
         zoomBar.addView(zoomIn,new LinearLayout.LayoutParams(0,48,1));
@@ -78,7 +80,7 @@ public class PdfReaderActivity extends Activity {
             renderer=new PdfRenderer(descriptor);
             renderPage(0);
         } catch(Exception e) {
-            Toast.makeText(this,"Unable to read this PDF.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,LanguageManager.t(this, "Unable to read this PDF."),Toast.LENGTH_LONG).show();
             finish();
         }
     }
@@ -100,7 +102,7 @@ public class PdfReaderActivity extends Activity {
             pageIndex=index;
             pageLabel.setText((index+1)+" / "+renderer.getPageCount());
         } catch(Exception e) {
-            Toast.makeText(this,"Page could not be rendered.",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,LanguageManager.t(this, "Page could not be rendered."),Toast.LENGTH_SHORT).show();
         }
     }
     private void askPageNumber() {
@@ -108,11 +110,11 @@ public class PdfReaderActivity extends Activity {
         EditText input=new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setHint("1 - "+renderer.getPageCount());
-        new AlertDialog.Builder(this).setTitle("Go to page").setView(input)
+        new AlertDialog.Builder(this).setTitle(LanguageManager.t(this, "Go to page")).setView(input)
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Open",(dialog,which)->{
                     try { int page=Integer.parseInt(input.getText().toString().trim())-1; renderPage(page); }
-                    catch(Exception e) { Toast.makeText(this,"Enter a valid page number.",Toast.LENGTH_SHORT).show(); }
+                    catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Enter a valid page number."),Toast.LENGTH_SHORT).show(); }
                 }).show();
     }
 
