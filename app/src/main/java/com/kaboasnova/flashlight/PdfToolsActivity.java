@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.io.MemoryUsageSetting;
+import com.tom_roush.pdfbox.io.MemoryUsageSetting;
 
 public class PdfToolsActivity extends Activity {
     private static final int PICK_PDFS=5101;
@@ -113,8 +113,11 @@ public class PdfToolsActivity extends Activity {
             refreshSelection();
         }else if(requestCode==SAVE_PDF&&data.getData()!=null){
             Uri destination=data.getData();
+            String operation=pendingOperation;
+            String range=pageRange.getText().toString().trim();
+            ArrayList<Uri> inputs=new ArrayList<>(selected);
             status.setText("Processing PDF files...");
-            new Thread(()->process(destination,pendingOperation),"pdf-organizer").start();
+            new Thread(()->process(destination,operation,range,inputs),"pdf-organizer").start();
         }
     }
 
@@ -133,18 +136,18 @@ public class PdfToolsActivity extends Activity {
         return file;
     }
 
-    private void process(Uri destination,String operation){
+    private void process(Uri destination,String operation,String rangeText,ArrayList<Uri> inputs){
         ArrayList<File> tempFiles=new ArrayList<>();
         try(OutputStream out=getContentResolver().openOutputStream(destination)){
             if(out==null)throw new Exception("Cannot open destination");
-            for(int i=0;i<selected.size();i++)tempFiles.add(copyToCache(selected.get(i),i));
+            for(int i=0;i<inputs.size();i++)tempFiles.add(copyToCache(inputs.get(i),i));
             if("merge".equals(operation)){
                 PDFMergerUtility merger=new PDFMergerUtility();
                 for(File file:tempFiles)merger.addSource(file);
                 merger.setDestinationStream(out);
                 merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly());
             }else{
-                String[] parts=pageRange.getText().toString().trim().split("-");
+                String[] parts=rangeText.split("-");
                 int first=Integer.parseInt(parts[0].trim());
                 int last=Integer.parseInt(parts[1].trim());
                 try(PDDocument source=PDDocument.load(tempFiles.get(0));PDDocument extracted=new PDDocument()){
