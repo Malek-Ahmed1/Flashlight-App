@@ -2,6 +2,7 @@ package com.kaboasnova.flashlight;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
@@ -15,6 +16,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -24,7 +28,7 @@ public class AudioRecorderActivity extends Activity {
     private MediaPlayer player;
     private File currentFile;
     private TextView status;
-    private Button recordButton, stopButton, playButton;
+    private Button recordButton, stopButton, playButton, exportButton;
     private boolean recording=false;
 
     @Override protected void onCreate(Bundle state) {
@@ -47,9 +51,11 @@ public class AudioRecorderActivity extends Activity {
         recordButton=new Button(this); recordButton.setText("●  Start recording");
         stopButton=new Button(this); stopButton.setText("■  Stop and save"); stopButton.setEnabled(false);
         playButton=new Button(this); playButton.setText("▶  Play latest recording"); playButton.setEnabled(false);
+        exportButton=new Button(this); exportButton.setText("Export recording to phone"); exportButton.setEnabled(false);
         root.addView(recordButton,new LinearLayout.LayoutParams(-1,58));
         root.addView(stopButton,new LinearLayout.LayoutParams(-1,58));
         root.addView(playButton,new LinearLayout.LayoutParams(-1,58));
+        root.addView(exportButton,new LinearLayout.LayoutParams(-1,58));
         TextView note=new TextView(this);
         note.setText("Recordings are saved privately inside Kaboas Nova. Android microphone permission is required.");
         note.setTextColor(Color.rgb(164,180,201)); note.setTextSize(13);
@@ -59,6 +65,7 @@ public class AudioRecorderActivity extends Activity {
         recordButton.setOnClickListener(v -> beginRecording());
         stopButton.setOnClickListener(v -> finishRecording());
         playButton.setOnClickListener(v -> playLatest());
+        exportButton.setOnClickListener(v -> exportLatest());
     }
 
     private void beginRecording() {
@@ -98,6 +105,7 @@ public class AudioRecorderActivity extends Activity {
             status.setText("Saved: "+currentFile.getName());
             getPreferences(MODE_PRIVATE).edit().putString("latest_audio",currentFile.getAbsolutePath()).apply();
             playButton.setEnabled(true);
+            exportButton.setEnabled(true);
         } catch(RuntimeException e) {
             if(currentFile!=null) currentFile.delete();
             status.setText("Recording was too short. Try again.");
@@ -119,6 +127,31 @@ public class AudioRecorderActivity extends Activity {
             player.setOnPreparedListener(mp -> { mp.start(); status.setText("Playing latest recording…"); });
             player.prepareAsync();
         } catch(Exception e) { status.setText("Could not play the saved recording."); }
+    }
+
+    private void exportLatest() {
+        String path=getPreferences(MODE_PRIVATE).getString("latest_audio","");
+        if(path.isEmpty()) { status.setText("No saved recording yet."); return; }
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/mp4");
+        intent.putExtra(Intent.EXTRA_TITLE,currentFile!=null?currentFile.getName():"KaboasNova-Audio.m4a");
+        startActivityForResult(intent,72);
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=72 || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
+        String path=getPreferences(MODE_PRIVATE).getString("latest_audio","");
+        try(InputStream in=new FileInputStream(path);
+            OutputStream out=getContentResolver().openOutputStream(data.getData())) {
+            if(out==null) throw new Exception("Cannot write destination");
+            byte[] buffer=new byte[8192]; int n;
+            while((n=in.read(buffer))!=-1) out.write(buffer,0,n);
+            status.setText("Recording exported to your selected folder.");
+        } catch(Exception e) {
+            status.setText("Could not export this recording.");
+        }
     }
 
     private void releaseRecorder() {
