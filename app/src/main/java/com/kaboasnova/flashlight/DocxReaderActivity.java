@@ -62,7 +62,7 @@ public class DocxReaderActivity extends Activity {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
             intent.putExtra(Intent.EXTRA_TITLE,"KaboasNova-Edited.docx");
-            startActivityForResult(intent,SAVE_DOCX);
+            ExportAdGate.showThen(this, () -> startActivityForResult(intent,SAVE_DOCX));
         });
         setContentView(root);
         try {
