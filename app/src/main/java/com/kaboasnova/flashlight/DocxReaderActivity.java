@@ -30,6 +30,7 @@ public class DocxReaderActivity extends Activity {
     private EditText content;
     private static final int SAVE_DOCX=91;
     private File sourceDocxFile;
+    private volatile boolean saving;
 
     @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LanguageManager.wrap(base)); }
 
@@ -109,6 +110,7 @@ public class DocxReaderActivity extends Activity {
         if(requestCode!=SAVE_DOCX || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
         final Uri target=data.getData();
         final String editedText=content.getText().toString();
+        saving=true;
         new Thread(() -> {
             try(OutputStream raw=getContentResolver().openOutputStream(target)) {
                 if(raw==null) throw new Exception("Cannot create output file");
@@ -142,6 +144,9 @@ public class DocxReaderActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(this,LanguageManager.t(this,"Edited DOCX saved with original assets."),Toast.LENGTH_LONG).show());
             } catch(Exception e) {
                 runOnUiThread(() -> Toast.makeText(this,"Could not save DOCX: "+e.getMessage(),Toast.LENGTH_LONG).show());
+            } finally {
+                saving=false;
+                if(isFinishing() && sourceDocxFile!=null && sourceDocxFile.exists()) sourceDocxFile.delete();
             }
         },"docx-preserving-save").start();
     }
@@ -186,7 +191,7 @@ public class DocxReaderActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if(sourceDocxFile!=null && sourceDocxFile.exists()) sourceDocxFile.delete();
+        if(!saving && sourceDocxFile!=null && sourceDocxFile.exists()) sourceDocxFile.delete();
         super.onDestroy();
     }
 
