@@ -59,7 +59,7 @@ public class PdfReaderActivity extends Activity {
     private Bitmap currentBitmap;
     private float zoom = 1.0f;
     private AnnotationView annotationView;
-    private String drawMode = "pen";
+    private String drawMode = "scroll";
     private final Map<Integer, ArrayList<AnnotationView.Stroke>> pageAnnotations = new HashMap<>();
     private final Map<Integer, ArrayList<PdfComment>> pageComments = new HashMap<>();
 
@@ -91,7 +91,8 @@ public class PdfReaderActivity extends Activity {
         root.addView(findText,new LinearLayout.LayoutParams(-1,42));
         findText.setOnClickListener(v->searchPdfText());
         LinearLayout editBar=new LinearLayout(this); editBar.setGravity(Gravity.CENTER);
-        Button pen=button("Pen"), highlight=button("Highlight"), undo=button("Undo"), clear=button("Clear"), export=button("Export PDF");
+        Button scrollMode=button("Scroll"), pen=button("Pen"), highlight=button("Highlight"), undo=button("Undo"), clear=button("Clear"), export=button("Export PDF");
+        editBar.addView(scrollMode,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(pen,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(highlight,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(undo,new LinearLayout.LayoutParams(0,46,1));
@@ -122,6 +123,7 @@ public class PdfReaderActivity extends Activity {
         zoomIn.setOnClickListener(v -> { zoom=Math.min(2.2f,zoom+0.2f); renderPage(pageIndex); });
         jump.setOnClickListener(v -> askPageNumber());
         pageLabel.setOnClickListener(v -> askPageNumber());
+        scrollMode.setOnClickListener(v -> { drawMode="scroll"; annotationView.setMode(drawMode); toast("Scroll mode: swipe the page."); });
         pen.setOnClickListener(v -> { drawMode="pen"; annotationView.setMode(drawMode); toast("Pen mode"); });
         highlight.setOnClickListener(v -> { drawMode="highlight"; annotationView.setMode(drawMode); toast("Highlight mode"); });
         undo.setOnClickListener(v -> annotationView.undoLastStroke());
@@ -457,6 +459,7 @@ public class PdfReaderActivity extends Activity {
             canvas.drawPath(path,paint);
         }
         @Override public boolean onTouchEvent(MotionEvent event){
+            if ("scroll".equals(mode)) return false;
             int action = event.getActionMasked();
             float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
             float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
