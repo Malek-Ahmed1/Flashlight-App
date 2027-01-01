@@ -1631,36 +1631,57 @@ public class ToolsActivity extends Activity {
 
     private void addTextOverlay() {
         if (editedBitmap == null) { toast("Choose an image first."); return; }
-        EditText input=field("Enter text to place on image",false);
-        new AlertDialog.Builder(this).setTitle("Add text overlay").setView(input)
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16), dp(8), dp(16), dp(8));
+        EditText input = field("Enter text to place on image", false);
+        EditText xInput = field("Horizontal position 0–100 (%)", false);
+        EditText yInput = field("Vertical position 0–100 (%)", false);
+        xInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        yInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        xInput.setText("6");
+        yInput.setText("88");
+        form.addView(text("Text",13,WHITE,false),lp(-1,28));
+        form.addView(input,lp(-1,50));
+        form.addView(text("Position from top-left corner",13,MUTED,false),lp(-1,28));
+        form.addView(xInput,lp(-1,48));
+        form.addView(yInput,lp(-1,48));
+        new AlertDialog.Builder(this).setTitle("Add text overlay").setView(form)
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Add",(dialog,which)->{
                     String value=input.getText().toString().trim();
                     if(value.isEmpty()) { toast("Enter some text."); return; }
-                    Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
-                    Canvas canvas=new Canvas(next);
-                    Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setColor(Color.WHITE);
-                    paint.setTextSize(Math.max(28f,next.getWidth()/18f));
-                    paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
-                    paint.setShadowLayer(5f,2f,2f,Color.BLACK);
-                    float x=next.getWidth()*0.06f;
-                    float y=next.getHeight()*0.88f;
-                    float maxWidth=next.getWidth()*0.88f;
-                    String[] words=value.split("\\s+");
-                    StringBuilder line=new StringBuilder();
-                    float lineHeight=paint.getTextSize()*1.25f;
-                    for(String word:words) {
-                        String test=line.length()==0?word:line+" "+word;
-                        if(paint.measureText(test)>maxWidth && line.length()>0) {
-                            canvas.drawText(line.toString(),x,y,paint); y-=lineHeight; line=new StringBuilder(word);
-                        } else line=new StringBuilder(test);
+                    try {
+                        float xp=Float.parseFloat(xInput.getText().toString().trim());
+                        float yp=Float.parseFloat(yInput.getText().toString().trim());
+                        if(xp<0||xp>100||yp<0||yp>100) throw new IllegalArgumentException();
+                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
+                        Canvas canvas=new Canvas(next);
+                        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+                        paint.setColor(Color.WHITE);
+                        paint.setTextSize(Math.max(28f,next.getWidth()/18f));
+                        paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
+                        paint.setShadowLayer(5f,2f,2f,Color.BLACK);
+                        float x=next.getWidth()*xp/100f;
+                        float y=next.getHeight()*yp/100f;
+                        float maxWidth=next.getWidth()*0.88f;
+                        String[] words=value.split("\\s+");
+                        StringBuilder line=new StringBuilder();
+                        float lineHeight=paint.getTextSize()*1.25f;
+                        for(String word:words) {
+                            String test=line.length()==0?word:line+" "+word;
+                            if(paint.measureText(test)>maxWidth && line.length()>0) {
+                                canvas.drawText(line.toString(),x,y,paint); y+=lineHeight; line=new StringBuilder(word);
+                            } else line=new StringBuilder(test);
+                        }
+                        if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
+                        pushPhotoUndo();
+                        editedBitmap.recycle(); editedBitmap=next;
+                        saveImageProject();
+                        showImageEditorWithPreview(next);
+                    } catch(Exception e) {
+                        toast("Enter valid text positions between 0 and 100.");
                     }
-                    if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
-                    pushPhotoUndo();
-        editedBitmap.recycle(); editedBitmap=next;
-        saveImageProject();
-                    showImageEditorWithPreview(next);
                 }).show();
     }
 
