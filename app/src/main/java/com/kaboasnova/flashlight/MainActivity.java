@@ -144,7 +144,6 @@ public class MainActivity extends Activity {
         magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         buildScreen();
         findFlashCamera();
-        ExportAdGate.initialize(this);
 
         if (cameraId == null) {
             statusText.setText(LanguageManager.t(this, "This device has no available flashlight."));
@@ -764,7 +763,7 @@ public class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
                 runOnUiThread(() -> {
-                    if (!MainActivity.this.isFinishing() && !MainActivity.this.isDestroyed()) ExportAdGate.initialize(MainActivity.this);
+                    // Do not initialize optional ad SDKs when network connectivity changes.
                 });
             }
         };
