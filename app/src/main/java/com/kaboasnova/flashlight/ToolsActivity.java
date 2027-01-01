@@ -1770,9 +1770,31 @@ public class ToolsActivity extends Activity {
         lockRatio.setChecked(true);
         fields.addView(lockRatio, lp(-1, 48));
 
-        final boolean[] widthWasLastEdited = {true};
-        width.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = true; });
-        height.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = false; });
+        final boolean[] updatingDimensions = {false};
+        width.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                if(updatingDimensions[0] || !lockRatio.isChecked() || s.length()==0) return;
+                try {
+                    int w=Integer.parseInt(s.toString());
+                    int h=Math.max(1,Math.round(w*(originalHeight/(float)originalWidth)));
+                    updatingDimensions[0]=true; height.setText(String.valueOf(h)); updatingDimensions[0]=false;
+                } catch(NumberFormatException ignored) {}
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        height.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                if(updatingDimensions[0] || !lockRatio.isChecked() || s.length()==0) return;
+                try {
+                    int h=Integer.parseInt(s.toString());
+                    int w=Math.max(1,Math.round(h*(originalWidth/(float)originalHeight)));
+                    updatingDimensions[0]=true; width.setText(String.valueOf(w)); updatingDimensions[0]=false;
+                } catch(NumberFormatException ignored) {}
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
 
         new AlertDialog.Builder(this).setTitle("Resize image")
                 .setView(fields)
@@ -1782,8 +1804,7 @@ public class ToolsActivity extends Activity {
                         int w = Integer.parseInt(width.getText().toString().trim());
                         int h = Integer.parseInt(height.getText().toString().trim());
                         if (lockRatio.isChecked()) {
-                            if (widthWasLastEdited[0]) h = Math.max(1, Math.round(w * (originalHeight / (float) originalWidth)));
-                            else w = Math.max(1, Math.round(h * (originalWidth / (float) originalHeight)));
+                            h = Math.max(1, Math.round(w * (originalHeight / (float) originalWidth)));
                         }
                         if (w < 1 || h < 1 || w > 3000 || h > 3000 || (long) w * h > 6000000L) {
                             throw new IllegalArgumentException();
