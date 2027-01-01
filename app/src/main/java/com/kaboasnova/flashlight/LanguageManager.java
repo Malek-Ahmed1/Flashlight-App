@@ -376,6 +376,10 @@ public final class LanguageManager {
             case "Audio saved. Choose CHANGE RECORDED VOICE to apply an effect.": return "تم حفظ الصوت. اختر تغيير الصوت المسجل لتطبيق مؤثر.";
             case "Voice recording started.": return "بدأ تسجيل الصوت.";
             case "Saved:": return "تم الحفظ:";
+            case "Basic": return "أساسي";
+            case "Crop": return "قص";
+            case "Layers": return "الطبقات";
+            case "Export": return "تصدير";
             default: return value;
         }
     }

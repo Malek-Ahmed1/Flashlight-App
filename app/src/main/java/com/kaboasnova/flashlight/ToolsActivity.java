@@ -87,6 +87,7 @@ public class ToolsActivity extends Activity {
         float rotation = 0f;
     }
     private final java.util.ArrayList<PhotoLayer> photoLayers = new java.util.ArrayList<>();
+    private int selectedPhotoToolCategory = 0;
     private final java.util.ArrayDeque<Bitmap> photoUndo = new java.util.ArrayDeque<>();
     private final java.util.ArrayDeque<Bitmap> photoRedo = new java.util.ArrayDeque<>();
     private Uri imageUri;
@@ -889,26 +890,59 @@ public class ToolsActivity extends Activity {
         toast("Unsupported document format. Choose a PDF or DOCX file.");
     }
 
-    private void addPhotoActionRow(String first, Runnable firstAction, String second, Runnable secondAction) {
+    private void addPhotoActionRow(LinearLayout host, String first, Runnable firstAction,
+                                   String second, Runnable secondAction) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+
         Button left = button(first, false);
         Button right = button(second, false);
         left.setTextSize(12);
         right.setTextSize(12);
         left.setMaxLines(2);
         right.setMaxLines(2);
-        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        cell.setMargins(0, 0, dp(5), 0);
-        row.addView(left, cell);
-        LinearLayout.LayoutParams cell2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        cell2.setMargins(dp(5), 0, 0, 0);
-        row.addView(right, cell2);
-        body.addView(row, lp(-1, 50));
+
+        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        leftParams.setMargins(0, 0, dp(5), 0);
+        row.addView(left, leftParams);
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        rightParams.setMargins(dp(5), 0, 0, 0);
+        row.addView(right, rightParams);
+
+        host.addView(row, lp(-1, 50));
         left.setOnClickListener(v -> firstAction.run());
         right.setOnClickListener(v -> secondAction.run());
-        gap(6);
+        addPhotoGap(host, 6);
+    }
+
+    private void addPhotoActionButton(LinearLayout host, String title, Runnable action) {
+        Button item = button(title, false);
+        item.setTextSize(title.length() > 28 ? 12 : 13);
+        item.setMaxLines(2);
+        host.addView(item, lp(-1, 50));
+        item.setOnClickListener(v -> action.run());
+        addPhotoGap(host, 6);
+    }
+
+    private void addPhotoSectionLabel(LinearLayout host, String title) {
+        TextView label = text(title, 13, MUTED, true);
+        host.addView(label, lp(-1, 30));
+        addPhotoGap(host, 4);
+    }
+
+    private void addPhotoGap(LinearLayout host, int height) {
+        View spacer = new View(this);
+        host.addView(spacer, lp(1, height));
+    }
+
+    private void selectPhotoToolCategory(int selected, LinearLayout[] groups, Button[] tabs) {
+        selectedPhotoToolCategory = selected;
+        for (int i = 0; i < groups.length; i++) {
+            groups[i].setVisibility(i == selected ? View.VISIBLE : View.GONE);
+            tabs[i].setBackground(shape(i == selected ? Color.rgb(26, 111, 153) : PANEL2, 14));
+            tabs[i].setElevation(i == selected ? dp(2) : 0);
+        }
     }
 
     // ---------------- Image editor ----------------
@@ -924,20 +958,25 @@ public class ToolsActivity extends Activity {
     private void showImageEditor() {
         currentTool = "image";
         startPage("Image Editor");
-        addLabel("Choose an image, rotate it or convert it to grayscale, then save a copy.");
+
         ImageView preview = new ImageView(this);
         preview.setBackground(shape(PANEL, 18));
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        body.addView(preview, lp(-1, 230));
+        body.addView(preview, lp(-1, 185));
+
         if (editedBitmap == null) {
             File savedProject = new File(new File(getFilesDir(), "studio-projects"), "current-photo.jpg");
             if (savedProject.exists()) {
                 Bitmap restored = BitmapFactory.decodeFile(savedProject.getAbsolutePath());
-                if (restored != null) { editedBitmap = restored; setPhotoPreview(preview, restored, false); }
+                if (restored != null) {
+                    editedBitmap = restored;
+                    setPhotoPreview(preview, restored, false);
+                }
             }
         } else {
             setPhotoPreview(preview, editedBitmap, false);
         }
+
         Bitmap initialComposite = composePhotoLayers();
         if (initialComposite != null) setPhotoPreview(preview, initialComposite, true);
 
@@ -949,12 +988,43 @@ public class ToolsActivity extends Activity {
             startActivityForResult(pick, 1501);
         });
 
-        addLabel("BASIC EDITS");
-        addPhotoActionRow("Rotate 90°", () -> {
+        final String[] categories = {"Basic", "Crop", "Color", "Layers", "Export"};
+        final LinearLayout[] groups = new LinearLayout[categories.length];
+        final Button[] tabs = new Button[categories.length];
+
+        LinearLayout tabStrip = new LinearLayout(this);
+        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setFillViewport(false);
+        for (int i = 0; i < categories.length; i++) {
+            final int categoryIndex = i;
+            Button tab = button(categories[i], i == selectedPhotoToolCategory);
+            tab.setTextSize(12);
+            tab.setSingleLine(true);
+            tab.setPadding(dp(10), 0, dp(10), 0);
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(88), dp(44));
+            tabParams.setMargins(0, 0, dp(6), 0);
+            tabStrip.addView(tab, tabParams);
+            tabs[i] = tab;
+            tab.setOnClickListener(v -> selectPhotoToolCategory(categoryIndex, groups, tabs));
+
+            groups[i] = new LinearLayout(this);
+            groups[i].setOrientation(LinearLayout.VERTICAL);
+            groups[i].setPadding(0, dp(10), 0, dp(12));
+            groups[i].setVisibility(i == selectedPhotoToolCategory ? View.VISIBLE : View.GONE);
+        }
+        tabScroll.addView(tabStrip, new android.widget.HorizontalScrollView.LayoutParams(-2, dp(46)));
+        body.addView(tabScroll, lp(-1, 48));
+
+        // BASIC: rotate, grayscale and mirror.
+        addPhotoSectionLabel(groups[0], "BASIC EDITS");
+        addPhotoActionRow(groups[0], "Rotate 90°", () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
-            Matrix m = new Matrix();
-            m.postRotate(90);
-            Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
+            Matrix matrix = new Matrix();
+            matrix.postRotate(90);
+            Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0,
+                    editedBitmap.getWidth(), editedBitmap.getHeight(), matrix, true);
             pushPhotoUndo();
             if (!editedBitmap.isRecycled()) editedBitmap.recycle();
             editedBitmap = next;
@@ -965,9 +1035,9 @@ public class ToolsActivity extends Activity {
             Bitmap next = Bitmap.createBitmap(editedBitmap.getWidth(), editedBitmap.getHeight(), Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(next);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            ColorMatrix cm = new ColorMatrix();
-            cm.setSaturation(0f);
-            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+            ColorMatrix matrix = new ColorMatrix();
+            matrix.setSaturation(0f);
+            paint.setColorFilter(new ColorMatrixColorFilter(matrix));
             canvas.drawBitmap(editedBitmap, 0, 0, paint);
             pushPhotoUndo();
             if (!editedBitmap.isRecycled()) editedBitmap.recycle();
@@ -975,41 +1045,51 @@ public class ToolsActivity extends Activity {
             saveImageProject();
             showImageEditorWithPreview(next);
         });
-        addPhotoActionRow("Mirror horizontally", () -> transformImage(-1, 1, 0),
+        addPhotoActionRow(groups[0], "Mirror horizontally", () -> transformImage(-1, 1, 0),
                 "Flip vertically", () -> transformImage(1, -1, 0));
 
-        addLabel("CROP & SIZE");
-        addPhotoActionRow("Resize image", this::resizeImage, "Crop to square", this::cropSquare);
-        addPhotoActionRow("Crop 16:9 landscape", () -> cropToAspect(16f / 9f),
+        // CROP: keep original proportions by default when resizing.
+        addPhotoSectionLabel(groups[1], "CROP & SIZE");
+        addPhotoActionRow(groups[1], "Resize image", this::resizeImage, "Crop to square", this::cropSquare);
+        addPhotoActionRow(groups[1], "Crop 16:9 landscape", () -> cropToAspect(16f / 9f),
                 "Crop 4:3 landscape", () -> cropToAspect(4f / 3f));
-        addButton("Crop 9:16 portrait", false, () -> cropToAspect(9f / 16f));
+        addPhotoActionButton(groups[1], "Crop 9:16 portrait", () -> cropToAspect(9f / 16f));
 
-        addLabel("LIGHT & COLOR");
-        addPhotoActionRow("Increase contrast", () -> adjustContrast(1.18f),
+        // COLOR: tone and light adjustments.
+        addPhotoSectionLabel(groups[2], "LIGHT & COLOR");
+        addPhotoActionRow(groups[2], "Increase contrast", () -> adjustContrast(1.18f),
                 "Decrease contrast", () -> adjustContrast(0.84f));
-        addPhotoActionRow("Increase brightness", () -> adjustBrightness(24),
+        addPhotoActionRow(groups[2], "Increase brightness", () -> adjustBrightness(24),
                 "Decrease brightness", () -> adjustBrightness(-24));
-        addPhotoActionRow("Sepia photo filter", () -> applyPhotoMatrix(new float[]{
+        addPhotoActionRow(groups[2], "Sepia photo filter", () -> applyPhotoMatrix(new float[]{
                 0.393f,0.769f,0.189f,0,0, 0.349f,0.686f,0.168f,0,0,
                 0.272f,0.534f,0.131f,0,0, 0,0,0,1,0
         }), "Boost color", () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
-            ColorMatrix cm = new ColorMatrix();
-            cm.setSaturation(1.35f);
-            applyPhotoMatrix(cm.getArray());
+            ColorMatrix matrix = new ColorMatrix();
+            matrix.setSaturation(1.35f);
+            applyPhotoMatrix(matrix.getArray());
         });
 
-        addLabel("TEXT, DRAW & LAYERS");
-        addPhotoActionRow("Add text overlay", this::addTextOverlay,
+        // LAYERS: text, freehand drawing and image overlays.
+        addPhotoSectionLabel(groups[3], "TEXT, DRAW & LAYERS");
+        addPhotoActionRow(groups[3], "Add text overlay", this::addTextOverlay,
                 "Draw / add signature", this::drawOnImage);
-        addPhotoActionRow("Add editable image layer", this::choosePhotoLayer,
+        addPhotoActionRow(groups[3], "Add editable image layer", this::choosePhotoLayer,
                 "Manage image layers", this::managePhotoLayers);
 
-        addLabel("HISTORY & EXPORT");
-        addPhotoActionRow("Undo last edit", this::undoPhotoEdit,
+        // EXPORT: history and output formats.
+        addPhotoSectionLabel(groups[4], "HISTORY & EXPORT");
+        addPhotoActionRow(groups[4], "Undo last edit", this::undoPhotoEdit,
                 "Redo edit", this::redoPhotoEdit);
-        addPhotoActionRow("Export as JPEG", () -> startImageExport(false),
+        addPhotoActionRow(groups[4], "Export as JPEG", () -> startImageExport(false),
                 "Export as PNG", () -> startImageExport(true));
+
+        for (LinearLayout group : groups) {
+            body.addView(group, lp(-1, -2));
+        }
+        selectPhotoToolCategory(
+                Math.max(0, Math.min(categories.length - 1, selectedPhotoToolCategory)), groups, tabs);
     }
 
     private void startImageExport(boolean png) {
