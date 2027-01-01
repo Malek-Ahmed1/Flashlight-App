@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -57,12 +58,15 @@ public class DocxReaderActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Button find=new Button(this); find.setText(LanguageManager.t(this, "Find text"));
+        styleActionButton(find);
         root.addView(find,new LinearLayout.LayoutParams(-1,48));
         find.setOnClickListener(v -> findDocumentText());
         Button replace=new Button(this); replace.setText(LanguageManager.t(this, "Replace all"));
+        styleActionButton(replace);
         root.addView(replace,new LinearLayout.LayoutParams(-1,48));
         replace.setOnClickListener(v -> replaceDocumentTextFromEditor());
         Button save=new Button(this); save.setText(LanguageManager.t(this, "Save edited DOCX copy"));
+        styleActionButton(save);
         root.addView(save,new LinearLayout.LayoutParams(-1,56));
         save.setOnClickListener(v -> {
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -80,6 +84,19 @@ public class DocxReaderActivity extends Activity {
             }
             content.setText(readDocx(sourceDocxFile));
         } catch(Exception e) { Toast.makeText(this,LanguageManager.t(this, "Could not read this DOCX file."),Toast.LENGTH_LONG).show(); finish(); }
+    }
+
+    private void styleActionButton(Button button) {
+        button.setAllCaps(false);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(13);
+        button.setMinHeight(0);
+        button.setPadding(12,6,12,6);
+        GradientDrawable background=new GradientDrawable();
+        background.setColor(Color.rgb(29,43,66));
+        background.setCornerRadius(16);
+        background.setStroke(1,Color.rgb(55,83,115));
+        button.setBackground(background);
     }
 
     private void findDocumentText() {

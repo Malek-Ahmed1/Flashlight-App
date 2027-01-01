@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
 import android.graphics.Matrix;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfRenderer;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -58,7 +59,7 @@ public class PdfReaderActivity extends Activity {
     private Bitmap currentBitmap;
     private float zoom = 1.0f;
     private AnnotationView annotationView;
-    private String drawMode = "pen";
+    private String drawMode = "scroll";
     private final Map<Integer, ArrayList<AnnotationView.Stroke>> pageAnnotations = new HashMap<>();
     private final Map<Integer, ArrayList<PdfComment>> pageComments = new HashMap<>();
 
@@ -90,7 +91,8 @@ public class PdfReaderActivity extends Activity {
         root.addView(findText,new LinearLayout.LayoutParams(-1,42));
         findText.setOnClickListener(v->searchPdfText());
         LinearLayout editBar=new LinearLayout(this); editBar.setGravity(Gravity.CENTER);
-        Button pen=button("Pen"), highlight=button("Highlight"), undo=button("Undo"), clear=button("Clear"), export=button("Export PDF");
+        Button scrollMode=button("Scroll"), pen=button("Pen"), highlight=button("Highlight"), undo=button("Undo"), clear=button("Clear"), export=button("Export PDF");
+        editBar.addView(scrollMode,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(pen,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(highlight,new LinearLayout.LayoutParams(0,46,1));
         editBar.addView(undo,new LinearLayout.LayoutParams(0,46,1));
@@ -104,11 +106,12 @@ public class PdfReaderActivity extends Activity {
         pageImage.setAdjustViewBounds(false);
         pageImage.setScaleType(ImageView.ScaleType.FIT_XY);
         annotationView = new AnnotationView();
+        annotationView.setMode(drawMode);
         annotationView.setClickable(true);
         pageFrame = new FrameLayout(this);
         pageFrame.addView(pageImage,new FrameLayout.LayoutParams(-2,-2));
         pageFrame.addView(annotationView,new FrameLayout.LayoutParams(-2,-2));
-        horizontalPageScroll=new android.widget.HorizontalScrollView(this);
+        horizontalPageScroll=new VerticalFriendlyHorizontalScrollView(this);
         horizontalPageScroll.setFillViewport(false);
         horizontalPageScroll.addView(pageFrame,new android.widget.HorizontalScrollView.LayoutParams(-2,-2));
         pageScroll = new ScrollView(this);
@@ -121,6 +124,7 @@ public class PdfReaderActivity extends Activity {
         zoomIn.setOnClickListener(v -> { zoom=Math.min(2.2f,zoom+0.2f); renderPage(pageIndex); });
         jump.setOnClickListener(v -> askPageNumber());
         pageLabel.setOnClickListener(v -> askPageNumber());
+        scrollMode.setOnClickListener(v -> { drawMode="scroll"; annotationView.setMode(drawMode); toast("Scroll mode: swipe the page."); });
         pen.setOnClickListener(v -> { drawMode="pen"; annotationView.setMode(drawMode); toast("Pen mode"); });
         highlight.setOnClickListener(v -> { drawMode="highlight"; annotationView.setMode(drawMode); toast("Highlight mode"); });
         undo.setOnClickListener(v -> annotationView.undoLastStroke());
@@ -146,7 +150,35 @@ public class PdfReaderActivity extends Activity {
             finish();
         }
     }
-    private Button button(String text){ Button b=new Button(this); b.setText(LanguageManager.t(this,text)); return b; }
+    private Button button(String text){
+        Button b=new Button(this);
+        b.setText(LanguageManager.t(this,text));
+        b.setAllCaps(false);
+        b.setTextSize(12);
+        b.setTextColor(Color.rgb(242,247,255));
+        b.setMinHeight(0);
+        b.setPadding(8,4,8,4);
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(Color.rgb(29,43,66));
+        bg.setCornerRadius(18);
+        bg.setStroke(1,Color.rgb(55,83,115));
+        b.setBackground(bg);
+        return b;
+    }
+
+    private class VerticalFriendlyHorizontalScrollView extends android.widget.HorizontalScrollView {
+        private float downX, downY;
+        VerticalFriendlyHorizontalScrollView(android.content.Context context){ super(context); }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){ downX=event.getX(); downY=event.getY(); }
+            if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
+                float dx=Math.abs(event.getX()-downX), dy=Math.abs(event.getY()-downY);
+                if(dy>dx) return false;
+                if(dx>dy && getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return super.onInterceptTouchEvent(event);
+        }
+    }
     private void toast(String text){ Toast.makeText(this,LanguageManager.t(this,text),Toast.LENGTH_SHORT).show(); }
 
     private void renderPage(int index) {
@@ -428,6 +460,7 @@ public class PdfReaderActivity extends Activity {
             canvas.drawPath(path,paint);
         }
         @Override public boolean onTouchEvent(MotionEvent event){
+            if ("scroll".equals(mode)) return false;
             int action = event.getActionMasked();
             float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
             float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));

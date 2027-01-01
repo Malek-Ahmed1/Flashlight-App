@@ -270,6 +270,8 @@ public class ToolsActivity extends Activity {
         addLabel("BOOKS & DOCUMENTS");
         addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
                 "Word Reader", "Built-in DOCX editor", () -> openDocument("word"));
+        addToolRow("PowerPoint", "Open PPTX presentation", () -> openOfficePicker("pptx"),
+                "Excel", "Open XLSX spreadsheet", () -> openOfficePicker("xlsx"));
         addButton("PDF ORGANIZER  •  MERGE / EXTRACT PAGES", false,
                 () -> startActivity(new Intent(this, PdfToolsActivity.class)));
 
@@ -387,6 +389,26 @@ public class ToolsActivity extends Activity {
                 runOnUiThread(() -> toast("Project export failed."));
             }
         }).start();
+    }
+
+    private void openOfficePicker(String kind) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("pptx".equals(kind)
+                ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, "pptx".equals(kind) ? 1403 : 1404);
+    }
+
+    private void openOfficeFile(Uri uri, String mimeType) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) {}
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(uri, mimeType);
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(Intent.createChooser(view, "Open with an Office app")); }
+        catch (Exception e) { toast("Install an app that can open this Office file type."); }
     }
 
     private void openMainPage(int page) {
@@ -1450,10 +1472,12 @@ public class ToolsActivity extends Activity {
         tools.setOrientation(LinearLayout.HORIZONTAL);
         Button pen = button("Pen", true);
         Button marker = button("Highlight", false);
-        Button clear = button("Clear strokes", false);
-        pen.setTextSize(11); marker.setTextSize(11); clear.setTextSize(11);
+        Button eraser = button("Eraser", false);
+        Button clear = button("Clear", false);
+        pen.setTextSize(10); marker.setTextSize(10); eraser.setTextSize(10); clear.setTextSize(10);
         tools.addView(pen, new LinearLayout.LayoutParams(0, dp(44), 1f));
         tools.addView(marker, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        tools.addView(eraser, new LinearLayout.LayoutParams(0, dp(44), 1f));
         tools.addView(clear, new LinearLayout.LayoutParams(0, dp(44), 1f));
         holder.addView(tools, lp(-1, 46));
 
@@ -1476,6 +1500,7 @@ public class ToolsActivity extends Activity {
 
         pen.setOnClickListener(v -> drawing.setBrush(Color.rgb(239, 68, 68), 0.006f));
         marker.setOnClickListener(v -> drawing.setBrush(0x88FFEB3B, 0.030f));
+        eraser.setOnClickListener(v -> drawing.setEraser(true));
         clear.setOnClickListener(v -> drawing.clearStrokes());
 
         new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(holder)
@@ -1501,12 +1526,30 @@ public class ToolsActivity extends Activity {
         private PhotoStroke activeStroke;
         private int brushColor = Color.rgb(239, 68, 68);
         private float brushWidth = 0.006f;
+        private boolean eraseMode = false;
 
         PhotoDrawView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         void setBrush(int color, float widthFraction) {
             brushColor = color;
             brushWidth = widthFraction;
+            eraseMode = false;
+        }
+
+        void setEraser(boolean enabled) { eraseMode = enabled; activeStroke = null; }
+
+        private void eraseNear(float x, float y) {
+            float radius = 0.045f;
+            for (int i = strokes.size() - 1; i >= 0; i--) {
+                PhotoStroke stroke = strokes.get(i);
+                boolean hit = false;
+                for (float[] point : stroke.points) {
+                    float dx = point[0] - x, dy = point[1] - y;
+                    if (dx * dx + dy * dy <= radius * radius) { hit = true; break; }
+                }
+                if (hit) strokes.remove(i);
+            }
+            invalidate();
         }
 
         void clearStrokes() {
@@ -1553,12 +1596,14 @@ public class ToolsActivity extends Activity {
             float x = Math.max(0f, Math.min(1f, event.getX() / Math.max(1f, getWidth())));
             float y = Math.max(0f, Math.min(1f, event.getY() / Math.max(1f, getHeight())));
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 activeStroke = new PhotoStroke(brushColor, brushWidth);
                 activeStroke.points.add(new float[]{x, y});
                 invalidate();
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 if (activeStroke != null) {
                     activeStroke.points.add(new float[]{x, y});
                     invalidate();
@@ -1566,6 +1611,7 @@ public class ToolsActivity extends Activity {
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 if (activeStroke != null) {
                     activeStroke.points.add(new float[]{x, y});
                     strokes.add(activeStroke);
@@ -1585,36 +1631,57 @@ public class ToolsActivity extends Activity {
 
     private void addTextOverlay() {
         if (editedBitmap == null) { toast("Choose an image first."); return; }
-        EditText input=field("Enter text to place on image",false);
-        new AlertDialog.Builder(this).setTitle("Add text overlay").setView(input)
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16), dp(8), dp(16), dp(8));
+        EditText input = field("Enter text to place on image", false);
+        EditText xInput = field("Horizontal position 0–100 (%)", false);
+        EditText yInput = field("Vertical position 0–100 (%)", false);
+        xInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        yInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        xInput.setText("6");
+        yInput.setText("88");
+        form.addView(text("Text",13,WHITE,false),lp(-1,28));
+        form.addView(input,lp(-1,50));
+        form.addView(text("Position from top-left corner",13,MUTED,false),lp(-1,28));
+        form.addView(xInput,lp(-1,48));
+        form.addView(yInput,lp(-1,48));
+        new AlertDialog.Builder(this).setTitle("Add text overlay").setView(form)
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Add",(dialog,which)->{
                     String value=input.getText().toString().trim();
                     if(value.isEmpty()) { toast("Enter some text."); return; }
-                    Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
-                    Canvas canvas=new Canvas(next);
-                    Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setColor(Color.WHITE);
-                    paint.setTextSize(Math.max(28f,next.getWidth()/18f));
-                    paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
-                    paint.setShadowLayer(5f,2f,2f,Color.BLACK);
-                    float x=next.getWidth()*0.06f;
-                    float y=next.getHeight()*0.88f;
-                    float maxWidth=next.getWidth()*0.88f;
-                    String[] words=value.split("\\s+");
-                    StringBuilder line=new StringBuilder();
-                    float lineHeight=paint.getTextSize()*1.25f;
-                    for(String word:words) {
-                        String test=line.length()==0?word:line+" "+word;
-                        if(paint.measureText(test)>maxWidth && line.length()>0) {
-                            canvas.drawText(line.toString(),x,y,paint); y-=lineHeight; line=new StringBuilder(word);
-                        } else line=new StringBuilder(test);
+                    try {
+                        float xp=Float.parseFloat(xInput.getText().toString().trim());
+                        float yp=Float.parseFloat(yInput.getText().toString().trim());
+                        if(xp<0||xp>100||yp<0||yp>100) throw new IllegalArgumentException();
+                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
+                        Canvas canvas=new Canvas(next);
+                        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+                        paint.setColor(Color.WHITE);
+                        paint.setTextSize(Math.max(28f,next.getWidth()/18f));
+                        paint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
+                        paint.setShadowLayer(5f,2f,2f,Color.BLACK);
+                        float x=next.getWidth()*xp/100f;
+                        float y=next.getHeight()*yp/100f;
+                        float maxWidth=next.getWidth()*0.88f;
+                        String[] words=value.split("\\s+");
+                        StringBuilder line=new StringBuilder();
+                        float lineHeight=paint.getTextSize()*1.25f;
+                        for(String word:words) {
+                            String test=line.length()==0?word:line+" "+word;
+                            if(paint.measureText(test)>maxWidth && line.length()>0) {
+                                canvas.drawText(line.toString(),x,y,paint); y+=lineHeight; line=new StringBuilder(word);
+                            } else line=new StringBuilder(test);
+                        }
+                        if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
+                        pushPhotoUndo();
+                        editedBitmap.recycle(); editedBitmap=next;
+                        saveImageProject();
+                        showImageEditorWithPreview(next);
+                    } catch(Exception e) {
+                        toast("Enter valid text positions between 0 and 100.");
                     }
-                    if(line.length()>0) canvas.drawText(line.toString(),x,y,paint);
-                    pushPhotoUndo();
-        editedBitmap.recycle(); editedBitmap=next;
-        saveImageProject();
-                    showImageEditorWithPreview(next);
                 }).show();
     }
 
@@ -1703,9 +1770,31 @@ public class ToolsActivity extends Activity {
         lockRatio.setChecked(true);
         fields.addView(lockRatio, lp(-1, 48));
 
-        final boolean[] widthWasLastEdited = {true};
-        width.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = true; });
-        height.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = false; });
+        final boolean[] updatingDimensions = {false};
+        width.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                if(updatingDimensions[0] || !lockRatio.isChecked() || s.length()==0) return;
+                try {
+                    int w=Integer.parseInt(s.toString());
+                    int h=Math.max(1,Math.round(w*(originalHeight/(float)originalWidth)));
+                    updatingDimensions[0]=true; height.setText(String.valueOf(h)); updatingDimensions[0]=false;
+                } catch(NumberFormatException ignored) {}
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        height.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                if(updatingDimensions[0] || !lockRatio.isChecked() || s.length()==0) return;
+                try {
+                    int h=Integer.parseInt(s.toString());
+                    int w=Math.max(1,Math.round(h*(originalWidth/(float)originalHeight)));
+                    updatingDimensions[0]=true; width.setText(String.valueOf(w)); updatingDimensions[0]=false;
+                } catch(NumberFormatException ignored) {}
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
 
         new AlertDialog.Builder(this).setTitle("Resize image")
                 .setView(fields)
@@ -1715,8 +1804,7 @@ public class ToolsActivity extends Activity {
                         int w = Integer.parseInt(width.getText().toString().trim());
                         int h = Integer.parseInt(height.getText().toString().trim());
                         if (lockRatio.isChecked()) {
-                            if (widthWasLastEdited[0]) h = Math.max(1, Math.round(w * (originalHeight / (float) originalWidth)));
-                            else w = Math.max(1, Math.round(h * (originalWidth / (float) originalHeight)));
+                            h = Math.max(1, Math.round(w * (originalHeight / (float) originalWidth)));
                         }
                         if (w < 1 || h < 1 || w > 3000 || h > 3000 || (long) w * h > 6000000L) {
                             throw new IllegalArgumentException();
@@ -1977,6 +2065,10 @@ public class ToolsActivity extends Activity {
                     runOnUiThread(() -> toast("Could not load this image."));
                 }
             }).start();
+        } else if (requestCode == 1403) {
+            openOfficeFile(uri, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+        } else if (requestCode == 1404) {
+            openOfficeFile(uri, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         } else if (requestCode == 1502) saveEditedImage(uri, "image/png".equals(getContentResolver().getType(uri))); else if (requestCode == 1503) {
             toast("Loading image layer...");
             new Thread(() -> {

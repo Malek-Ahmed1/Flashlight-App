@@ -552,13 +552,31 @@ public class VideoStudioActivity extends Activity {
 
     private void previewClip(int index) {
         if (index < 0 || index >= clips.size() || preview == null) return;
+        VideoClip clip = clips.get(index);
         try {
-            Uri uri = Uri.parse(clips.get(index).uri);
-            preview.setVideoURI(uri);
-            preview.setOnPreparedListener(mp -> preview.start());
-            setStatus("Previewing clip " + (index + 1) + ".");
+            preview.stopPlayback();
+            preview.setOnErrorListener((mp, what, extra) -> {
+                setStatus("Preview failed for this video (error " + what + "/" + extra + "). Check that the source file is still accessible.");
+                return true;
+            });
+            preview.setOnPreparedListener(mp -> {
+                try {
+                    mp.setOnVideoSizeChangedListener((player, width, height) -> {
+                        preview.setBackgroundColor(Color.BLACK);
+                        preview.requestLayout();
+                    });
+                    mp.setLooping(false);
+                    preview.seekTo((int)Math.max(0, clip.startMs));
+                    preview.start();
+                    setStatus("Playing clip " + (index + 1) + " preview.");
+                } catch (Exception playbackError) {
+                    setStatus("The video loaded but could not start playback.");
+                }
+            });
+            preview.setVideoURI(Uri.parse(clip.uri));
+            setStatus("Loading clip " + (index + 1) + " preview…");
         } catch (Exception e) {
-            setStatus("Could not preview this clip.");
+            setStatus("Could not open this video. Re-add the source clip and try again.");
         }
     }
 
