@@ -270,6 +270,8 @@ public class ToolsActivity extends Activity {
         addLabel("BOOKS & DOCUMENTS");
         addToolRow("PDF Reader", "Built-in offline reader", () -> openDocument("pdf"),
                 "Word Reader", "Built-in DOCX editor", () -> openDocument("word"));
+        addToolRow("PowerPoint", "Open PPTX presentation", () -> openOfficePicker("pptx"),
+                "Excel", "Open XLSX spreadsheet", () -> openOfficePicker("xlsx"));
         addButton("PDF ORGANIZER  •  MERGE / EXTRACT PAGES", false,
                 () -> startActivity(new Intent(this, PdfToolsActivity.class)));
 
@@ -387,6 +389,26 @@ public class ToolsActivity extends Activity {
                 runOnUiThread(() -> toast("Project export failed."));
             }
         }).start();
+    }
+
+    private void openOfficePicker(String kind) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("pptx".equals(kind)
+                ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, "pptx".equals(kind) ? 1403 : 1404);
+    }
+
+    private void openOfficeFile(Uri uri, String mimeType) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) {}
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(uri, mimeType);
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(Intent.createChooser(view, "Open with an Office app")); }
+        catch (Exception e) { toast("Install an app that can open this Office file type."); }
     }
 
     private void openMainPage(int page) {
@@ -1450,10 +1472,12 @@ public class ToolsActivity extends Activity {
         tools.setOrientation(LinearLayout.HORIZONTAL);
         Button pen = button("Pen", true);
         Button marker = button("Highlight", false);
-        Button clear = button("Clear strokes", false);
-        pen.setTextSize(11); marker.setTextSize(11); clear.setTextSize(11);
+        Button eraser = button("Eraser", false);
+        Button clear = button("Clear", false);
+        pen.setTextSize(10); marker.setTextSize(10); eraser.setTextSize(10); clear.setTextSize(10);
         tools.addView(pen, new LinearLayout.LayoutParams(0, dp(44), 1f));
         tools.addView(marker, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        tools.addView(eraser, new LinearLayout.LayoutParams(0, dp(44), 1f));
         tools.addView(clear, new LinearLayout.LayoutParams(0, dp(44), 1f));
         holder.addView(tools, lp(-1, 46));
 
@@ -1476,6 +1500,7 @@ public class ToolsActivity extends Activity {
 
         pen.setOnClickListener(v -> drawing.setBrush(Color.rgb(239, 68, 68), 0.006f));
         marker.setOnClickListener(v -> drawing.setBrush(0x88FFEB3B, 0.030f));
+        eraser.setOnClickListener(v -> drawing.setEraser(true));
         clear.setOnClickListener(v -> drawing.clearStrokes());
 
         new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(holder)
@@ -1501,12 +1526,30 @@ public class ToolsActivity extends Activity {
         private PhotoStroke activeStroke;
         private int brushColor = Color.rgb(239, 68, 68);
         private float brushWidth = 0.006f;
+        private boolean eraseMode = false;
 
         PhotoDrawView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         void setBrush(int color, float widthFraction) {
             brushColor = color;
             brushWidth = widthFraction;
+            eraseMode = false;
+        }
+
+        void setEraser(boolean enabled) { eraseMode = enabled; activeStroke = null; }
+
+        private void eraseNear(float x, float y) {
+            float radius = 0.045f;
+            for (int i = strokes.size() - 1; i >= 0; i--) {
+                PhotoStroke stroke = strokes.get(i);
+                boolean hit = false;
+                for (float[] point : stroke.points) {
+                    float dx = point[0] - x, dy = point[1] - y;
+                    if (dx * dx + dy * dy <= radius * radius) { hit = true; break; }
+                }
+                if (hit) strokes.remove(i);
+            }
+            invalidate();
         }
 
         void clearStrokes() {
@@ -1553,12 +1596,14 @@ public class ToolsActivity extends Activity {
             float x = Math.max(0f, Math.min(1f, event.getX() / Math.max(1f, getWidth())));
             float y = Math.max(0f, Math.min(1f, event.getY() / Math.max(1f, getHeight())));
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 activeStroke = new PhotoStroke(brushColor, brushWidth);
                 activeStroke.points.add(new float[]{x, y});
                 invalidate();
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 if (activeStroke != null) {
                     activeStroke.points.add(new float[]{x, y});
                     invalidate();
@@ -1566,6 +1611,7 @@ public class ToolsActivity extends Activity {
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                if (eraseMode) { eraseNear(x, y); return true; }
                 if (activeStroke != null) {
                     activeStroke.points.add(new float[]{x, y});
                     strokes.add(activeStroke);
@@ -1977,6 +2023,10 @@ public class ToolsActivity extends Activity {
                     runOnUiThread(() -> toast("Could not load this image."));
                 }
             }).start();
+        } else if (requestCode == 1403) {
+            openOfficeFile(uri, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+        } else if (requestCode == 1404) {
+            openOfficeFile(uri, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         } else if (requestCode == 1502) saveEditedImage(uri, "image/png".equals(getContentResolver().getType(uri))); else if (requestCode == 1503) {
             toast("Loading image layer...");
             new Thread(() -> {
