@@ -2,10 +2,10 @@ package com.kaboasnova.flashlight;
 
 import android.app.Application;
 
-/** Initializes Start.io once; interstitials are requested only for explicit file exports. */
+/** Keeps application startup independent from optional advertising SDK initialization. */
 public class KaboasApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
-        ExportAdGate.initialize(this);
+        // Start.io is initialized lazily by ExportAdGate only when the user exports a file.
     }
 }
