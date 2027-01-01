@@ -555,7 +555,7 @@ public class VideoStudioActivity extends Activity {
         try {
             Uri uri = Uri.parse(clips.get(index).uri);
             preview.setVideoURI(uri);
-            preview.setOnPreparedListener(mp -> preview.seekTo(1));
+            preview.setOnPreparedListener(mp -> preview.start());
             setStatus("Previewing clip " + (index + 1) + ".");
         } catch (Exception e) {
             setStatus("Could not preview this clip.");

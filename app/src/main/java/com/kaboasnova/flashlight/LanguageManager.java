@@ -366,6 +366,16 @@ public final class LanguageManager {
             case "Tools": return "الأدوات";
             case "FLASHLIGHT IS ON": return "الكشاف يعمل";
             case "FLASHLIGHT IS OFF": return "الكشاف متوقف";
+            case "Multi-clip editing & export": return "تحرير عدة مقاطع وتصديرها";
+            case "Built-in DOCX text editor": return "محرر نصوص DOCX مدمج";
+            case "PDF ORGANIZER • MERGE / EXTRACT PAGES": return "منظّم PDF • دمج / استخراج الصفحات";
+            case "Screen capture on this Android version may not include audio.": return "قد لا يتضمن تسجيل الشاشة صوتًا على إصدار Android هذا.";
+            case "Screen recording stopped and saved.": return "تم إيقاف تسجيل الشاشة وحفظه.";
+            case "Screen recording starting...": return "جارٍ بدء تسجيل الشاشة...";
+            case "Screen recording permission was cancelled.": return "تم إلغاء إذن تسجيل الشاشة.";
+            case "Audio saved. Choose CHANGE RECORDED VOICE to apply an effect.": return "تم حفظ الصوت. اختر تغيير الصوت المسجل لتطبيق مؤثر.";
+            case "Voice recording started.": return "بدأ تسجيل الصوت.";
+            case "Saved:": return "تم الحفظ:";
             default: return value;
         }
     }
