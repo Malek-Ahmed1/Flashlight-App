@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
 import android.graphics.Matrix;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfRenderer;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -108,7 +109,7 @@ public class PdfReaderActivity extends Activity {
         pageFrame = new FrameLayout(this);
         pageFrame.addView(pageImage,new FrameLayout.LayoutParams(-2,-2));
         pageFrame.addView(annotationView,new FrameLayout.LayoutParams(-2,-2));
-        horizontalPageScroll=new android.widget.HorizontalScrollView(this);
+        horizontalPageScroll=new VerticalFriendlyHorizontalScrollView(this);
         horizontalPageScroll.setFillViewport(false);
         horizontalPageScroll.addView(pageFrame,new android.widget.HorizontalScrollView.LayoutParams(-2,-2));
         pageScroll = new ScrollView(this);
@@ -146,7 +147,35 @@ public class PdfReaderActivity extends Activity {
             finish();
         }
     }
-    private Button button(String text){ Button b=new Button(this); b.setText(LanguageManager.t(this,text)); return b; }
+    private Button button(String text){
+        Button b=new Button(this);
+        b.setText(LanguageManager.t(this,text));
+        b.setAllCaps(false);
+        b.setTextSize(12);
+        b.setTextColor(Color.rgb(242,247,255));
+        b.setMinHeight(0);
+        b.setPadding(8,4,8,4);
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(Color.rgb(29,43,66));
+        bg.setCornerRadius(18);
+        bg.setStroke(1,Color.rgb(55,83,115));
+        b.setBackground(bg);
+        return b;
+    }
+
+    private class VerticalFriendlyHorizontalScrollView extends android.widget.HorizontalScrollView {
+        private float downX, downY;
+        VerticalFriendlyHorizontalScrollView(android.content.Context context){ super(context); }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){ downX=event.getX(); downY=event.getY(); }
+            if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
+                float dx=Math.abs(event.getX()-downX), dy=Math.abs(event.getY()-downY);
+                if(dy>dx) return false;
+                if(dx>dy && getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return super.onInterceptTouchEvent(event);
+        }
+    }
     private void toast(String text){ Toast.makeText(this,LanguageManager.t(this,text),Toast.LENGTH_SHORT).show(); }
 
     private void renderPage(int index) {
