@@ -2,7 +2,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/studio-document-editor" ]
   workflow_dispatch:
 
 permissions:
