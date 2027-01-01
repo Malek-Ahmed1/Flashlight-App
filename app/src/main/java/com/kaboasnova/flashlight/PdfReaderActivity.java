@@ -106,6 +106,7 @@ public class PdfReaderActivity extends Activity {
         pageImage.setAdjustViewBounds(false);
         pageImage.setScaleType(ImageView.ScaleType.FIT_XY);
         annotationView = new AnnotationView();
+        annotationView.setMode(drawMode);
         annotationView.setClickable(true);
         pageFrame = new FrameLayout(this);
         pageFrame.addView(pageImage,new FrameLayout.LayoutParams(-2,-2));
