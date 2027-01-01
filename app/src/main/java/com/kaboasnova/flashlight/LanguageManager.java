@@ -324,6 +324,26 @@ public final class LanguageManager {
             case "Video selected. End time was filled from its duration when available.": return "تم اختيار الفيديو. تم ملء وقت النهاية من مدة الفيديو إذا كانت متاحة.";
             case "Could not read this DOCX file.": return "تعذرت قراءة ملف DOCX.";
             case "Edited DOCX saved with original assets.": return "تم حفظ DOCX المعدل مع الملفات الأصلية المرفقة.";
+            case "Workspace": return "مساحة العمل";
+            case "BASIC EDITS": return "التعديلات الأساسية";
+            case "CROP & SIZE": return "القص والحجم";
+            case "LIGHT & COLOR": return "الإضاءة والألوان";
+            case "TEXT, DRAW & LAYERS": return "النص والرسم والطبقات";
+            case "HISTORY & EXPORT": return "السجل والتصدير";
+            case "Lock aspect ratio": return "الحفاظ على نسبة الأبعاد";
+            case "Clear strokes": return "مسح الرسومات";
+            case "PDF ORGANIZER": return "منظّم PDF";
+            case "Merge several PDFs or extract a page range into a new PDF. Original files are not changed.": return "ادمج عدة ملفات PDF أو استخرج نطاق صفحات في ملف جديد دون تغيير الملفات الأصلية.";
+            case "Select PDF files": return "اختيار ملفات PDF";
+            case "No PDF selected.": return "لم يتم اختيار ملفات PDF.";
+            case "Merge selected PDFs": return "دمج ملفات PDF المحددة";
+            case "Split / extract pages from the first selected PDF": return "تقسيم / استخراج صفحات من أول ملف PDF محدد";
+            case "Page range, e.g. 2-5": return "نطاق الصفحات، مثل 2-5";
+            case "Extract page range": return "استخراج نطاق الصفحات";
+            case "Reorder all pages (example: 3,1,2,4)": return "إعادة ترتيب الصفحات (مثال: 3,1,2,4)";
+            case "Reorder pages and export": return "إعادة ترتيب الصفحات وتصديرها";
+            case "Rotate selected PDF pages 90°": return "تدوير صفحات PDF المحددة 90°";
+            case "Processing PDF files...": return "جارٍ معالجة ملفات PDF...";
             default: return value;
         }
     }
@@ -334,7 +354,7 @@ public final class LanguageManager {
         Locale.setDefault(locale);
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(locale);
-        config.setLayoutDirection(locale);
+        config.setLayoutDirection(Locale.ENGLISH);
         return base.createConfigurationContext(config);
     }
 }

@@ -737,16 +737,29 @@ public class VideoStudioActivity extends Activity {
             heading.addView(action("Preview", false, () -> previewClip(position)), new LinearLayout.LayoutParams(dp(82), dp(40)));
             row.addView(heading, full(-2));
 
+            android.widget.HorizontalScrollView actionsScroll = new android.widget.HorizontalScrollView(this);
+            actionsScroll.setHorizontalScrollBarEnabled(false);
             LinearLayout controls = horizontal();
-            controls.addView(action("Trim", false, () -> trimClip(position)), weight(1, 40));
-            controls.addView(action("Split", false, () -> splitClip(position)), weight(1, 40));
-            controls.addView(action("Copy", false, () -> duplicateClip(position)), weight(1, 40));
-            controls.addView(action("Rotate", false, () -> rotateClip(position)), weight(1, 40));
-            controls.addView(action(clip.muteAudio ? "Unmute" : "Mute", false, () -> toggleClipAudio(position)), weight(1, 40));
-            controls.addView(action("↑", false, () -> moveClip(position, -1)), weight(1, 40));
-            controls.addView(action("↓", false, () -> moveClip(position, 1)), weight(1, 40));
-            controls.addView(action("Delete", false, () -> removeClip(position)), weight(1, 40));
-            row.addView(controls, full(40));
+            Button[] actions = {
+                    action("Trim", false, () -> trimClip(position)),
+                    action("Split", false, () -> splitClip(position)),
+                    action("Copy", false, () -> duplicateClip(position)),
+                    action("Rotate", false, () -> rotateClip(position)),
+                    action(clip.muteAudio ? "Unmute" : "Mute", false, () -> toggleClipAudio(position)),
+                    action("↑", false, () -> moveClip(position, -1)),
+                    action("↓", false, () -> moveClip(position, 1)),
+                    action("Delete", false, () -> removeClip(position))
+            };
+            for (Button item : actions) {
+                item.setSingleLine(true);
+                item.setTextSize(11);
+                item.setPadding(dp(4), 0, dp(4), 0);
+                LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(dp(70), dp(40));
+                itemParams.setMargins(0, 0, dp(4), 0);
+                controls.addView(item, itemParams);
+            }
+            actionsScroll.addView(controls, new android.widget.HorizontalScrollView.LayoutParams(-2, dp(42)));
+            row.addView(actionsScroll, full(44));
             LinearLayout.LayoutParams rowParams = full(-2);
             rowParams.bottomMargin = dp(8);
             clipRows.addView(row, rowParams);

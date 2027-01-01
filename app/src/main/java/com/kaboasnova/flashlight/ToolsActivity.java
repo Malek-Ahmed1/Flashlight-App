@@ -183,7 +183,10 @@ public class ToolsActivity extends Activity {
 
     private void addButton(String value, boolean primary, Runnable action) {
         Button b = button(value, primary);
-        body.addView(b, lp(-1, 52));
+        boolean longLabel = value.length() > 30;
+        b.setTextSize(longLabel ? 12 : 14);
+        b.setMaxLines(2);
+        body.addView(b, lp(-1, longLabel ? 66 : 54));
         b.setOnClickListener(v -> action.run());
         gap(10);
     }
@@ -223,7 +226,7 @@ public class ToolsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        body.addView(row, lp(-1, 112));
+        body.addView(row, lp(-1, 122));
 
         Button one = toolCard(title1, desc1);
         Button two = toolCard(title2, desc2);
@@ -251,7 +254,7 @@ public class ToolsActivity extends Activity {
 
     private void showHome() {
         currentTool = "home";
-        startPage("KABOAS NOVA  •  STUDIO");
+        startPage("Workspace");
         TextView intro = text("Create. Edit. Organize.", 24, WHITE, true);
         body.addView(intro, lp(-1, 48));
         TextView sub = text("A private workspace for your media, documents and everyday tools.", 13, MUTED, false);
@@ -885,6 +888,28 @@ public class ToolsActivity extends Activity {
         toast("Unsupported document format. Choose a PDF or DOCX file.");
     }
 
+    private void addPhotoActionRow(String first, Runnable firstAction, String second, Runnable secondAction) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        Button left = button(first, false);
+        Button right = button(second, false);
+        left.setTextSize(12);
+        right.setTextSize(12);
+        left.setMaxLines(2);
+        right.setMaxLines(2);
+        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        cell.setMargins(0, 0, dp(5), 0);
+        row.addView(left, cell);
+        LinearLayout.LayoutParams cell2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        cell2.setMargins(dp(5), 0, 0, 0);
+        row.addView(right, cell2);
+        body.addView(row, lp(-1, 50));
+        left.setOnClickListener(v -> firstAction.run());
+        right.setOnClickListener(v -> secondAction.run());
+        gap(6);
+    }
+
     // ---------------- Image editor ----------------
 
     private void setPhotoPreview(ImageView preview, Bitmap bitmap, boolean ownsBitmap) {
@@ -909,31 +934,32 @@ public class ToolsActivity extends Activity {
                 Bitmap restored = BitmapFactory.decodeFile(savedProject.getAbsolutePath());
                 if (restored != null) { editedBitmap = restored; setPhotoPreview(preview, restored, false); }
             }
-        } else setPhotoPreview(preview, editedBitmap, false);
-        Bitmap initialComposite = composePhotoLayers();
-        if (initialComposite != null) {
-            setPhotoPreview(preview, initialComposite, true);
+        } else {
+            setPhotoPreview(preview, editedBitmap, false);
         }
-        gap(10);
+        Bitmap initialComposite = composePhotoLayers();
+        if (initialComposite != null) setPhotoPreview(preview, initialComposite, true);
+
+        gap(8);
         addButton("Choose image", true, () -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
             pick.setType("image/*");
             startActivityForResult(pick, 1501);
         });
-        addButton("Rotate 90°", false, () -> {
+
+        addLabel("BASIC EDITS");
+        addPhotoActionRow("Rotate 90°", () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
             Matrix m = new Matrix();
             m.postRotate(90);
-            Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0,
-                    editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
+            Bitmap next = Bitmap.createBitmap(editedBitmap, 0, 0, editedBitmap.getWidth(), editedBitmap.getHeight(), m, true);
             pushPhotoUndo();
-        editedBitmap.recycle();
+            if (!editedBitmap.isRecycled()) editedBitmap.recycle();
             editedBitmap = next;
             saveImageProject();
-            setPhotoPreview(preview, editedBitmap, false);
-        });
-        addButton("Black & white", false, () -> {
+            showImageEditorWithPreview(next);
+        }, "Black & white", () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
             Bitmap next = Bitmap.createBitmap(editedBitmap.getWidth(), editedBitmap.getHeight(), Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(next);
@@ -943,39 +969,46 @@ public class ToolsActivity extends Activity {
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
             canvas.drawBitmap(editedBitmap, 0, 0, paint);
             pushPhotoUndo();
-        editedBitmap.recycle();
+            if (!editedBitmap.isRecycled()) editedBitmap.recycle();
             editedBitmap = next;
-        saveImageProject();
-            setPhotoPreview(preview, editedBitmap, false);
+            saveImageProject();
+            showImageEditorWithPreview(next);
         });
-        addButton("Mirror horizontally", false, () -> transformImage(-1, 1, 0));
-        addButton("Flip vertically", false, () -> transformImage(1, -1, 0));
-        addButton("Resize image", false, () -> resizeImage());
-        addButton("Crop to square", false, () -> cropSquare());
-        addButton("Crop 16:9 landscape", false, () -> cropToAspect(16f / 9f));
-        addButton("Crop 4:3 landscape", false, () -> cropToAspect(4f / 3f));
+        addPhotoActionRow("Mirror horizontally", () -> transformImage(-1, 1, 0),
+                "Flip vertically", () -> transformImage(1, -1, 0));
+
+        addLabel("CROP & SIZE");
+        addPhotoActionRow("Resize image", this::resizeImage, "Crop to square", this::cropSquare);
+        addPhotoActionRow("Crop 16:9 landscape", () -> cropToAspect(16f / 9f),
+                "Crop 4:3 landscape", () -> cropToAspect(4f / 3f));
         addButton("Crop 9:16 portrait", false, () -> cropToAspect(9f / 16f));
-        addButton("Increase contrast", false, () -> adjustContrast(1.18f));
-        addButton("Decrease contrast", false, () -> adjustContrast(0.84f));
-        addButton("Increase brightness", false, () -> adjustBrightness(24));
-        addButton("Decrease brightness", false, () -> adjustBrightness(-24));
-        addButton("Sepia photo filter", false, () -> applyPhotoMatrix(new float[]{
+
+        addLabel("LIGHT & COLOR");
+        addPhotoActionRow("Increase contrast", () -> adjustContrast(1.18f),
+                "Decrease contrast", () -> adjustContrast(0.84f));
+        addPhotoActionRow("Increase brightness", () -> adjustBrightness(24),
+                "Decrease brightness", () -> adjustBrightness(-24));
+        addPhotoActionRow("Sepia photo filter", () -> applyPhotoMatrix(new float[]{
                 0.393f,0.769f,0.189f,0,0, 0.349f,0.686f,0.168f,0,0,
                 0.272f,0.534f,0.131f,0,0, 0,0,0,1,0
-        }));
-        addButton("Boost color", false, () -> {
+        }), "Boost color", () -> {
             if (editedBitmap == null) { toast("Choose an image first."); return; }
-            ColorMatrix cm = new ColorMatrix(); cm.setSaturation(1.35f);
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(1.35f);
             applyPhotoMatrix(cm.getArray());
         });
-        addButton("Add text overlay", true, () -> addTextOverlay());
-        addButton("Draw / add signature", false, () -> drawOnImage());
-        addButton("Add editable image layer", false, () -> choosePhotoLayer());
-        addButton("Manage image layers", false, () -> managePhotoLayers());
-        addButton("Undo last edit", false, () -> undoPhotoEdit());
-        addButton("Redo edit", false, () -> redoPhotoEdit());
-        addButton("Export as JPEG", true, () -> startImageExport(false));
-        addButton("Export as PNG", false, () -> startImageExport(true));
+
+        addLabel("TEXT, DRAW & LAYERS");
+        addPhotoActionRow("Add text overlay", this::addTextOverlay,
+                "Draw / add signature", this::drawOnImage);
+        addPhotoActionRow("Add editable image layer", this::choosePhotoLayer,
+                "Manage image layers", this::managePhotoLayers);
+
+        addLabel("HISTORY & EXPORT");
+        addPhotoActionRow("Undo last edit", this::undoPhotoEdit,
+                "Redo edit", this::redoPhotoEdit);
+        addPhotoActionRow("Export as JPEG", () -> startImageExport(false),
+                "Export as PNG", () -> startImageExport(true));
     }
 
     private void startImageExport(boolean png) {
@@ -1316,69 +1349,154 @@ public class ToolsActivity extends Activity {
         }
     }
 
+    private static class PhotoStroke {
+        final java.util.ArrayList<float[]> points = new java.util.ArrayList<>();
+        final int color;
+        final float widthFraction;
+        PhotoStroke(int color, float widthFraction) {
+            this.color = color;
+            this.widthFraction = widthFraction;
+        }
+    }
+
     private void drawOnImage() {
-        if(editedBitmap==null){toast("Choose an image first.");return;}
-        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
-        frame.setBackgroundColor(Color.BLACK);
-        int maxWidth=getResources().getDisplayMetrics().widthPixels-dp(48);
-        int maxHeight=dp(420);
-        float fit=Math.min(maxWidth/(float)editedBitmap.getWidth(),maxHeight/(float)editedBitmap.getHeight());
-        int previewWidth=Math.max(1,(int)(editedBitmap.getWidth()*fit));
-        int previewHeight=Math.max(1,(int)(editedBitmap.getHeight()*fit));
-        ImageView base=new ImageView(this);
+        if (editedBitmap == null) { toast("Choose an image first."); return; }
+
+        LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        Button pen = button("Pen", true);
+        Button marker = button("Highlight", false);
+        Button clear = button("Clear strokes", false);
+        pen.setTextSize(11); marker.setTextSize(11); clear.setTextSize(11);
+        tools.addView(pen, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        tools.addView(marker, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        tools.addView(clear, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        holder.addView(tools, lp(-1, 46));
+
+        int maxWidth = getResources().getDisplayMetrics().widthPixels - dp(48);
+        int maxHeight = dp(340);
+        float fit = Math.min(maxWidth / (float) editedBitmap.getWidth(),
+                maxHeight / (float) editedBitmap.getHeight());
+        int previewWidth = Math.max(1, Math.round(editedBitmap.getWidth() * fit));
+        int previewHeight = Math.max(1, Math.round(editedBitmap.getHeight() * fit));
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackground(shape(Color.BLACK, 12));
+        ImageView base = new ImageView(this);
         base.setImageBitmap(editedBitmap);
         base.setScaleType(ImageView.ScaleType.FIT_XY);
-        frame.addView(base,new android.widget.FrameLayout.LayoutParams(previewWidth,previewHeight));
-        PhotoDrawView drawing=new PhotoDrawView(this);
-        frame.addView(drawing,new android.widget.FrameLayout.LayoutParams(previewWidth,previewHeight));
-        frame.setLayoutParams(new android.view.ViewGroup.LayoutParams(previewWidth,previewHeight));
-        new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(frame)
-                .setNegativeButton("Cancel",null)
-                .setPositiveButton("Apply",(dialog,which)->{
+        frame.addView(base, new FrameLayout.LayoutParams(previewWidth, previewHeight));
+        PhotoDrawView drawing = new PhotoDrawView(this);
+        frame.addView(drawing, new FrameLayout.LayoutParams(previewWidth, previewHeight));
+        holder.addView(frame, new LinearLayout.LayoutParams(previewWidth, previewHeight));
+
+        pen.setOnClickListener(v -> drawing.setBrush(Color.rgb(239, 68, 68), 0.006f));
+        marker.setOnClickListener(v -> drawing.setBrush(0x88FFEB3B, 0.030f));
+        clear.setOnClickListener(v -> drawing.clearStrokes());
+
+        new AlertDialog.Builder(this).setTitle("Draw / add signature").setView(holder)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (dialog, which) -> {
                     try {
-                        Bitmap next=editedBitmap.copy(Bitmap.Config.ARGB_8888,true);
-                        drawing.drawOn(new Canvas(next),next.getWidth(),next.getHeight());
+                        Bitmap next = editedBitmap.copy(Bitmap.Config.ARGB_8888, true);
+                        if (next == null) throw new IllegalStateException("Could not create drawing bitmap");
+                        drawing.drawOn(new Canvas(next), next.getWidth(), next.getHeight());
                         pushPhotoUndo();
-                        if(!editedBitmap.isRecycled())editedBitmap.recycle();
-                        editedBitmap=next;
+                        if (!editedBitmap.isRecycled()) editedBitmap.recycle();
+                        editedBitmap = next;
                         saveImageProject();
                         showImageEditorWithPreview(next);
-                    } catch(Exception e){toast("Could not apply drawing.");}
+                    } catch (Exception e) {
+                        toast("Could not apply drawing.");
+                    }
                 }).show();
     }
 
     private class PhotoDrawView extends View {
-        private final java.util.ArrayList<java.util.ArrayList<float[]>> lines=new java.util.ArrayList<>();
-        private java.util.ArrayList<float[]> active;
-        PhotoDrawView(android.content.Context context){super(context);}
-        @Override protected void onDraw(Canvas canvas){
+        private final java.util.ArrayList<PhotoStroke> strokes = new java.util.ArrayList<>();
+        private PhotoStroke activeStroke;
+        private int brushColor = Color.rgb(239, 68, 68);
+        private float brushWidth = 0.006f;
+
+        PhotoDrawView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+
+        void setBrush(int color, float widthFraction) {
+            brushColor = color;
+            brushWidth = widthFraction;
+        }
+
+        void clearStrokes() {
+            strokes.clear();
+            activeStroke = null;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            drawOn(canvas,getWidth(),getHeight());
+            for (PhotoStroke stroke : strokes) drawStroke(canvas, stroke, getWidth(), getHeight());
+            if (activeStroke != null) drawStroke(canvas, activeStroke, getWidth(), getHeight());
         }
-        void drawOn(Canvas canvas,int width,int height){
-            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(Math.max(2f,width*0.006f));
-            for(java.util.ArrayList<float[]> line:lines){
-                if(line.size()<2)continue;
-                Path path=new Path();
-                path.moveTo(line.get(0)[0]*width,line.get(0)[1]*height);
-                for(int i=1;i<line.size();i++)path.lineTo(line.get(i)[0]*width,line.get(i)[1]*height);
-                canvas.drawPath(path,paint);
+
+        private void drawStroke(Canvas canvas, PhotoStroke stroke, int width, int height) {
+            if (stroke.points.isEmpty()) return;
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(stroke.color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(Math.max(2f, stroke.widthFraction * width));
+            if (stroke.points.size() == 1) {
+                float[] point = stroke.points.get(0);
+                canvas.drawCircle(point[0] * width, point[1] * height, paint.getStrokeWidth() / 2f, paint);
+                return;
             }
+            Path path = new Path();
+            float[] first = stroke.points.get(0);
+            path.moveTo(first[0] * width, first[1] * height);
+            for (int i = 1; i < stroke.points.size(); i++) {
+                float[] point = stroke.points.get(i);
+                path.lineTo(point[0] * width, point[1] * height);
+            }
+            canvas.drawPath(path, paint);
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent event){
-            float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
-            float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
-            if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){
-                active=new java.util.ArrayList<>();active.add(new float[]{x,y});lines.add(active);invalidate();return true;
+
+        void drawOn(Canvas canvas, int width, int height) {
+            for (PhotoStroke stroke : strokes) drawStroke(canvas, stroke, width, height);
+            if (activeStroke != null) drawStroke(canvas, activeStroke, width, height);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            float x = Math.max(0f, Math.min(1f, event.getX() / Math.max(1f, getWidth())));
+            float y = Math.max(0f, Math.min(1f, event.getY() / Math.max(1f, getHeight())));
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                activeStroke = new PhotoStroke(brushColor, brushWidth);
+                activeStroke.points.add(new float[]{x, y});
+                invalidate();
+                return true;
             }
-            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE){
-                if(active!=null){active.add(new float[]{x,y});invalidate();}return true;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                if (activeStroke != null) {
+                    activeStroke.points.add(new float[]{x, y});
+                    invalidate();
+                }
+                return true;
             }
-            if(event.getAction()==android.view.MotionEvent.ACTION_UP){
-                if(active!=null){active.add(new float[]{x,y});active=null;invalidate();}return true;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                if (activeStroke != null) {
+                    activeStroke.points.add(new float[]{x, y});
+                    strokes.add(activeStroke);
+                    activeStroke = null;
+                    invalidate();
+                }
+                return true;
+            }
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                activeStroke = null;
+                invalidate();
+                return true;
             }
             return true;
         }
@@ -1479,31 +1597,59 @@ public class ToolsActivity extends Activity {
 
     private void resizeImage() {
         if (editedBitmap == null) { toast("Choose an image first."); return; }
-        LinearLayout fields=new LinearLayout(this);
+        final int originalWidth = editedBitmap.getWidth();
+        final int originalHeight = editedBitmap.getHeight();
+        LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(18),dp(8),dp(18),dp(8));
-        EditText width=field(String.valueOf(editedBitmap.getWidth()),false);
+        fields.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        EditText width = field("Width (pixels)", false);
         width.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        EditText height=field(String.valueOf(editedBitmap.getHeight()),false);
+        width.setText(String.valueOf(originalWidth));
+        EditText height = field("Height (pixels)", false);
         height.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        fields.addView(text("Width (pixels)",13,WHITE,false),lp(-1,28));
-        fields.addView(width,lp(-1,50));
-        fields.addView(text("Height (pixels)",13,WHITE,false),lp(-1,28));
-        fields.addView(height,lp(-1,50));
-        new AlertDialog.Builder(this).setTitle("Resize image").setView(fields)
-                .setNegativeButton("Cancel",null)
-                .setPositiveButton("Apply",(dialog,which)->{
+        height.setText(String.valueOf(originalHeight));
+
+        fields.addView(text("Width (pixels)", 13, WHITE, false), lp(-1, 28));
+        fields.addView(width, lp(-1, 50));
+        fields.addView(text("Height (pixels)", 13, WHITE, false), lp(-1, 28));
+        fields.addView(height, lp(-1, 50));
+
+        android.widget.CheckBox lockRatio = new android.widget.CheckBox(this);
+        lockRatio.setText(LanguageManager.t(this, "Lock aspect ratio"));
+        lockRatio.setTextColor(WHITE);
+        lockRatio.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        lockRatio.setChecked(true);
+        fields.addView(lockRatio, lp(-1, 48));
+
+        final boolean[] widthWasLastEdited = {true};
+        width.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = true; });
+        height.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) widthWasLastEdited[0] = false; });
+
+        new AlertDialog.Builder(this).setTitle("Resize image")
+                .setView(fields)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (dialog, which) -> {
                     try {
-                        int w=Integer.parseInt(width.getText().toString().trim());
-                        int h=Integer.parseInt(height.getText().toString().trim());
-                        if(w<1||h<1||w>3000||h>3000||(long)w*h>6000000L)throw new IllegalArgumentException();
+                        int w = Integer.parseInt(width.getText().toString().trim());
+                        int h = Integer.parseInt(height.getText().toString().trim());
+                        if (lockRatio.isChecked()) {
+                            if (widthWasLastEdited[0]) h = Math.max(1, Math.round(w * (originalHeight / (float) originalWidth)));
+                            else w = Math.max(1, Math.round(h * (originalWidth / (float) originalHeight)));
+                        }
+                        if (w < 1 || h < 1 || w > 3000 || h > 3000 || (long) w * h > 6000000L) {
+                            throw new IllegalArgumentException();
+                        }
+                        Bitmap next = Bitmap.createScaledBitmap(editedBitmap, w, h, true);
+                        if (next == null) throw new IllegalStateException("Resize failed");
                         pushPhotoUndo();
-                        Bitmap next=Bitmap.createScaledBitmap(editedBitmap,w,h,true);
-                        if(next!=editedBitmap&&!editedBitmap.isRecycled())editedBitmap.recycle();
-                        editedBitmap=next;
+                        if (next != editedBitmap && !editedBitmap.isRecycled()) editedBitmap.recycle();
+                        editedBitmap = next;
                         saveImageProject();
                         showImageEditorWithPreview(next);
-                    } catch(Exception e) { toast("Use dimensions up to 3000 pixels and 6 megapixels total."); }
+                    } catch (Exception e) {
+                        toast("Use dimensions up to 3000 pixels and 6 megapixels total.");
+                    }
                 }).show();
     }
 

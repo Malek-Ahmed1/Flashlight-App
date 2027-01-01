@@ -104,6 +104,7 @@ public class PdfReaderActivity extends Activity {
         pageImage.setAdjustViewBounds(false);
         pageImage.setScaleType(ImageView.ScaleType.FIT_XY);
         annotationView = new AnnotationView();
+        annotationView.setClickable(true);
         pageFrame = new FrameLayout(this);
         pageFrame.addView(pageImage,new FrameLayout.LayoutParams(-2,-2));
         pageFrame.addView(annotationView,new FrameLayout.LayoutParams(-2,-2));
@@ -375,7 +376,14 @@ public class PdfReaderActivity extends Activity {
         AnnotationView(){super(PdfReaderActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         void savePage(int index){pageAnnotations.put(index,new ArrayList<>(strokes));}
         void loadPage(int index){strokes.clear();ArrayList<Stroke> saved=pageAnnotations.get(index);if(saved!=null)strokes.addAll(saved);activeStroke=null;invalidate();}
-        void setMode(String value){mode=value;}
+        void setMode(String value){mode=value;invalidate();}
+        private void disallowParentIntercept(boolean disallow) {
+            android.view.ViewParent parent = getParent();
+            while (parent != null) {
+                parent.requestDisallowInterceptTouchEvent(disallow);
+                parent = parent.getParent();
+            }
+        }
         void undoLastStroke(){
             if(activeStroke!=null){activeStroke=null;invalidate();return;}
             if(!strokes.isEmpty()){
@@ -420,21 +428,32 @@ public class PdfReaderActivity extends Activity {
             canvas.drawPath(path,paint);
         }
         @Override public boolean onTouchEvent(MotionEvent event){
+            int action = event.getActionMasked();
             float x=Math.max(0f,Math.min(1f,event.getX()/Math.max(1f,getWidth())));
             float y=Math.max(0f,Math.min(1f,event.getY()/Math.max(1f,getHeight())));
+            if (action == MotionEvent.ACTION_DOWN) disallowParentIntercept(true);
             if("comment".equals(mode)){
-                if(event.getAction()==MotionEvent.ACTION_UP){lastX=x;lastY=y;post(()->promptComment());}
+                if(action==MotionEvent.ACTION_UP){lastX=x;lastY=y;post(()->promptComment());disallowParentIntercept(false);}
+                else if(action==MotionEvent.ACTION_CANCEL) disallowParentIntercept(false);
                 return true;
             }
-            if(event.getAction()==MotionEvent.ACTION_DOWN){
-                activeStroke=new Stroke("highlight".equals(mode),("highlight".equals(mode)?24f:4.5f)/Math.max(1f,getWidth()));
+            if(action==MotionEvent.ACTION_DOWN){
+                activeStroke=new Stroke("highlight".equals(mode),("highlight".equals(mode)?24f:6f)/Math.max(1f,getWidth()));
                 activeStroke.points.add(new PointF(x,y));invalidate();return true;
             }
-            if(event.getAction()==MotionEvent.ACTION_MOVE){
+            if(action==MotionEvent.ACTION_MOVE){
                 if(activeStroke!=null){activeStroke.points.add(new PointF(x,y));invalidate();}return true;
             }
-            if(event.getAction()==MotionEvent.ACTION_UP){
-                if(activeStroke!=null){activeStroke.points.add(new PointF(x,y));strokes.add(activeStroke);activeStroke=null;savePage(pageIndex);invalidate();}return true;
+            if(action==MotionEvent.ACTION_UP){
+                if(activeStroke!=null){activeStroke.points.add(new PointF(x,y));strokes.add(activeStroke);activeStroke=null;savePage(pageIndex);invalidate();}
+                disallowParentIntercept(false);
+                return true;
+            }
+            if(action==MotionEvent.ACTION_CANCEL){
+                activeStroke=null;
+                invalidate();
+                disallowParentIntercept(false);
+                return true;
             }
             return true;
         }

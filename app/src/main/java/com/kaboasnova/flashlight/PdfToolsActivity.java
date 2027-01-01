@@ -22,6 +22,10 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
 
 public class PdfToolsActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(LanguageManager.wrap(base));
+    }
+    private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
     private static final int PICK_PDFS=5101;
     private static final int SAVE_PDF=5102;
     private final ArrayList<Uri> selected=new ArrayList<>();
@@ -40,51 +44,52 @@ public class PdfToolsActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(10,16,29));
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(18,18,18,18);
+        root.setPadding(dp(18),dp(18),dp(18),dp(18));
         root.setBackgroundColor(Color.rgb(10,16,29));
         TextView title=new TextView(this);
-        title.setText("PDF ORGANIZER");
+        title.setText(LanguageManager.t(this, "PDF ORGANIZER"));
         title.setTextColor(Color.WHITE);title.setTextSize(22);title.setGravity(Gravity.CENTER);
-        root.addView(title,new LinearLayout.LayoutParams(-1,56));
+        root.addView(title,new LinearLayout.LayoutParams(-1,dp(56)));
         TextView intro=new TextView(this);
-        intro.setText("Merge several PDFs or extract a page range into a new PDF. Original files are not changed.");
+        intro.setText(LanguageManager.t(this, "Merge several PDFs or extract a page range into a new PDF. Original files are not changed."));
+        intro.setLineSpacing(dp(2), 1f);
         intro.setTextColor(Color.LTGRAY);intro.setGravity(Gravity.CENTER);
-        root.addView(intro,new LinearLayout.LayoutParams(-1,70));
+        root.addView(intro,new LinearLayout.LayoutParams(-1,dp(82)));
         Button choose=button("Select PDF files");
-        root.addView(choose,new LinearLayout.LayoutParams(-1,54));
+        root.addView(choose,new LinearLayout.LayoutParams(-1,dp(54)));
         choose.setOnClickListener(v->pickPdfs());
         selectionLabel=new TextView(this);selectionLabel.setTextColor(Color.WHITE);
         selectionLabel.setText("No PDF selected.");
-        root.addView(selectionLabel,new LinearLayout.LayoutParams(-1,56));
+        root.addView(selectionLabel,new LinearLayout.LayoutParams(-1,dp(56)));
         Button merge=button("Merge selected PDFs");
-        root.addView(merge,new LinearLayout.LayoutParams(-1,54));
+        root.addView(merge,new LinearLayout.LayoutParams(-1,dp(54)));
         merge.setOnClickListener(v->beginSave("merge"));
-        TextView splitTitle=new TextView(this);splitTitle.setText("Split / extract pages from the first selected PDF");
-        splitTitle.setTextColor(Color.rgb(115,177,255));splitTitle.setPadding(0,18,0,6);
+        TextView splitTitle=new TextView(this);splitTitle.setText(LanguageManager.t(this, "Split / extract pages from the first selected PDF"));
+        splitTitle.setTextColor(Color.rgb(115,177,255));splitTitle.setPadding(0,dp(18),0,dp(6));
         root.addView(splitTitle,new LinearLayout.LayoutParams(-1,-2));
         pageRange=new EditText(this);
         pageRange.setSingleLine(true);pageRange.setTextColor(Color.WHITE);
-        pageRange.setHintTextColor(Color.GRAY);pageRange.setHint("Page range, e.g. 2-5");
+        pageRange.setHintTextColor(Color.GRAY);pageRange.setHint(LanguageManager.t(this, "Page range, e.g. 2-5"));
         pageRange.setTextSize(16);
-        root.addView(pageRange,new LinearLayout.LayoutParams(-1,54));
+        root.addView(pageRange,new LinearLayout.LayoutParams(-1,dp(54)));
         Button split=button("Extract page range");
-        root.addView(split,new LinearLayout.LayoutParams(-1,54));
+        root.addView(split,new LinearLayout.LayoutParams(-1,dp(54)));
         split.setOnClickListener(v->beginSave("split"));
         TextView reorderTitle=new TextView(this);
-        reorderTitle.setText("Reorder all pages (example: 3,1,2,4)");
-        reorderTitle.setTextColor(Color.rgb(115,177,255));reorderTitle.setPadding(0,14,0,6);
+        reorderTitle.setText(LanguageManager.t(this, "Reorder all pages (example: 3,1,2,4)"));
+        reorderTitle.setTextColor(Color.rgb(115,177,255));reorderTitle.setPadding(0,dp(14),0,dp(6));
         root.addView(reorderTitle,new LinearLayout.LayoutParams(-1,-2));
         pageOrder=new EditText(this);pageOrder.setSingleLine(true);pageOrder.setTextColor(Color.WHITE);
-        pageOrder.setHintTextColor(Color.GRAY);pageOrder.setHint("3,1,2,4");
-        root.addView(pageOrder,new LinearLayout.LayoutParams(-1,54));
+        pageOrder.setHintTextColor(Color.GRAY);pageOrder.setHint(LanguageManager.t(this, "3,1,2,4"));
+        root.addView(pageOrder,new LinearLayout.LayoutParams(-1,dp(54)));
         Button reorder=button("Reorder pages and export");
-        root.addView(reorder,new LinearLayout.LayoutParams(-1,54));
+        root.addView(reorder,new LinearLayout.LayoutParams(-1,dp(54)));
         reorder.setOnClickListener(v->beginSave("reorder"));
         Button rotate=button("Rotate selected PDF pages 90°");
-        root.addView(rotate,new LinearLayout.LayoutParams(-1,54));
+        root.addView(rotate,new LinearLayout.LayoutParams(-1,dp(54)));
         rotate.setOnClickListener(v->beginSave("rotate"));
         status=new TextView(this);status.setTextColor(Color.LTGRAY);status.setGravity(Gravity.CENTER);
-        root.addView(status,new LinearLayout.LayoutParams(-1,64));
+        root.addView(status,new LinearLayout.LayoutParams(-1,dp(64)));
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(root);
@@ -92,7 +97,7 @@ public class PdfToolsActivity extends Activity {
         refreshSelection();
     }
 
-    private Button button(String label){Button b=new Button(this);b.setText(label);return b;}
+    private Button button(String label){Button b=new Button(this);b.setText(LanguageManager.t(this,label));b.setAllCaps(false);return b;}
 
     private void pickPdfs(){
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -141,7 +146,7 @@ public class PdfToolsActivity extends Activity {
             String range=pageRange.getText().toString().trim();
             String order=pageOrder.getText().toString().trim();
             ArrayList<Uri> inputs=new ArrayList<>(selected);
-            status.setText("Processing PDF files...");
+            status.setText(LanguageManager.t(this, "Processing PDF files..."));
             new Thread(()->process(destination,operation,range,order,inputs),"pdf-organizer").start();
         }
     }
