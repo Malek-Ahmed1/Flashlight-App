@@ -344,6 +344,28 @@ public final class LanguageManager {
             case "Reorder pages and export": return "إعادة ترتيب الصفحات وتصديرها";
             case "Rotate selected PDF pages 90°": return "تدوير صفحات PDF المحددة 90°";
             case "Processing PDF files...": return "جارٍ معالجة ملفات PDF...";
+            case "Compass heading: %1$.0f°": return "اتجاه البوصلة: %1$.0f°";
+            case "Qibla: %1$.0f° from North  |  Turn %2$.0f° clockwise from current heading": return "القبلة: %1$.0f° من الشمال | اتجه %2$.0f° مع عقارب الساعة من اتجاهك الحالي";
+            case "Strobe speed: %1$d ms": return "سرعة الوميض: %1$d مللي ثانية";
+            case "Saved recordings and edited files": return "التسجيلات والملفات المعدلة";
+            case "PLAY LAST CHANGED AUDIO": return "تشغيل آخر ملف صوتي معدل";
+            case "Recordings": return "التسجيلات";
+            case "No recordings found yet. Record audio or your screen first.": return "لا توجد تسجيلات بعد. سجّل الصوت أو الشاشة أولًا.";
+            case "Your recordings": return "تسجيلاتك";
+            case "Close": return "إغلاق";
+            case "Back": return "رجوع";
+            case "Play": return "تشغيل";
+            case "Change voice (offline)": return "تغيير الصوت (دون إنترنت)";
+            case "Delete this recording from the app?": return "حذف هذا التسجيل من التطبيق؟";
+            case "Recording deleted.": return "تم حذف التسجيل.";
+            case "Could not delete recording.": return "تعذر حذف التسجيل.";
+            case "Home": return "الرئيسية";
+            case "Record": return "تسجيل";
+            case "Library": return "المكتبة";
+            case "More": return "المزيد";
+            case "Tools": return "الأدوات";
+            case "FLASHLIGHT IS ON": return "الكشاف يعمل";
+            case "FLASHLIGHT IS OFF": return "الكشاف متوقف";
             default: return value;
         }
     }

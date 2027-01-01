@@ -35,8 +35,6 @@ public class PdfToolsActivity extends Activity {
     private EditText pageOrder;
     private String pendingOperation="merge";
 
-    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LanguageManager.wrap(base));}
-
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         PDFBoxResourceLoader.init(getApplicationContext());

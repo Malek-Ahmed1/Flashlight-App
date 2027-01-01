@@ -237,13 +237,13 @@ public class MainActivity extends Activity {
             gap(c,18); c.addView(sosButton,matchHeight(dp(50))); sosButton.setOnClickListener(v->toggleSos());
             strobeButton=makeButton(strobeActive?"STOP STROBE MODE":"STROBE MODE: OFF",14);
             gap(c,10); c.addView(strobeButton,matchHeight(dp(50))); strobeButton.setOnClickListener(v->toggleStrobe());
-            speedText=new TextView(this); speedText.setText("Strobe speed: "+strobeIntervalMs+" ms");
+            speedText=new TextView(this); speedText.setText(String.format(Locale.US, LanguageManager.t(this, "Strobe speed: %1$d ms"), strobeIntervalMs));
             speedText.setTextColor(Color.LTGRAY); speedText.setGravity(Gravity.CENTER);
             c.addView(speedText,matchHeight(dp(34)));
             SeekBar bar=new SeekBar(this); bar.setMax(18); bar.setProgress(Math.max(0,Math.min(18,(strobeIntervalMs-100)/50)));
             c.addView(bar,matchHeight(dp(42)));
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                public void onProgressChanged(SeekBar s,int v,boolean u){strobeIntervalMs=100+v*50;speedText.setText("Strobe speed: "+strobeIntervalMs+" ms");}
+                public void onProgressChanged(SeekBar s,int v,boolean u){strobeIntervalMs=100+v*50;speedText.setText(String.format(Locale.US, LanguageManager.t(this, "Strobe speed: %1$d ms"), strobeIntervalMs));}
                 public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
             });
             timerButton=makeButton(timerMinutes==0?"AUTO OFF TIMER: OFF":"AUTO OFF: "+timerMinutes+" MIN",14);
@@ -692,7 +692,7 @@ public class MainActivity extends Activity {
         float trueHeading = (azimuthDegrees + magneticDeclination + 360f) % 360f;
         float relative = (qiblaBearing - trueHeading + 360f) % 360f;
         qiblaText.setText(String.format(Locale.US,
-                "Qibla: %.0f° from North  |  Turn %.0f° clockwise from current heading",
+                LanguageManager.t(this, "Qibla: %1$.0f° from North  |  Turn %2$.0f° clockwise from current heading"),
                 qiblaBearing, relative));
     }
 
@@ -713,7 +713,8 @@ public class MainActivity extends Activity {
             } else return;
             SensorManager.getOrientation(rotation, orientation);
             azimuthDegrees = (float) ((Math.toDegrees(orientation[0]) + 360.0) % 360.0);
-            if (compassText != null) compassText.setText(String.format(Locale.US, "Compass: %.0f°", azimuthDegrees));
+            if (compassText != null) compassText.setText(String.format(Locale.US,
+                    LanguageManager.t(this, "Compass heading: %1$.0f°"), azimuthDegrees));
             updateQiblaText();
         }
         @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
