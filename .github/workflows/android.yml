@@ -1,4 +1,5 @@
 name: Android Test APK
+# Build validation for the latest Photo Studio workspace
 
 on:
   push:
