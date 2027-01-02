@@ -65,16 +65,16 @@ public class PhotoStudioActivity extends Activity {
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private String toolIcon(String title){
         String t=title.toLowerCase(Locale.US);
-        if(t.contains("open image"))return "▣";if(t.contains("image layer"))return "▧";if(t.equals("text"))return "T";if(t.contains("new layer"))return "▤";
-        if(t.equals("brush"))return "✎";if(t.equals("eraser"))return "▱";if(t.contains("ellipse"))return "◯";if(t.contains("select"))return "⌗";if(t.contains("crop"))return "⌑";
-        if(t.contains("clone"))return "◎";if(t.contains("gradient"))return "◩";if(t.contains("eyedropper"))return "♢";
-        if(t.contains("color"))return "◉";if(t.contains("size"))return "↕";if(t.equals("undo"))return "↶";if(t.equals("redo"))return "↷";
-        if(t.contains("move")||t.equals("→")||t.equals("↑")||t.equals("↓"))return "✥";if(t.contains("rotate"))return "⟳";if(t.equals("fit"))return "⛶";
-        if(t.contains("gray"))return "◐";if(t.contains("invert"))return "◑";if(t.contains("blur"))return "◌";if(t.contains("adjust"))return "☷";
-        if(t.contains("blend"))return "◒";if(t.contains("mask"))return "▨";if(t.contains("scale"))return "⤢";if(t.contains("duplicate"))return "▣";
-        if(t.contains("merge"))return "▥";if(t.contains("rename"))return "✎";if(t.contains("level"))return "▥";if(t.contains("curve"))return "⌁";
-        if(t.contains("threshold"))return "◧";if(t.contains("posterize"))return "▦";if(t.contains("sharpen"))return "✣";if(t.contains("edge"))return "⌘";
-        if(t.contains("export"))return "⇧";if(t.contains("add"))return "+";return "◇";
+        if(t.contains("open image"))return "open";if(t.contains("image layer"))return "image";if(t.equals("text"))return "text";if(t.contains("new layer"))return "layer";
+        if(t.equals("brush"))return "brush";if(t.equals("eraser"))return "eraser";if(t.contains("ellipse"))return "ellipse";if(t.contains("rect select"))return "rect";if(t.contains("select"))return "crop";
+        if(t.contains("crop"))return "crop";if(t.contains("clone"))return "clone";if(t.contains("gradient"))return "gradient";if(t.contains("eyedropper"))return "dropper";
+        if(t.contains("color"))return "color";if(t.contains("size"))return "size";if(t.equals("undo"))return "undo";if(t.equals("redo"))return "redo";
+        if(t.contains("move")||t.equals("→")||t.equals("↑")||t.equals("↓"))return "move";if(t.contains("rotate"))return "rotate";if(t.equals("fit"))return "fit";
+        if(t.contains("gray"))return "gray";if(t.contains("invert"))return "invert";if(t.contains("blur"))return "blur";if(t.contains("adjust"))return "adjust";
+        if(t.contains("blend"))return "blend";if(t.contains("mask"))return "mask";if(t.contains("scale"))return "scale";if(t.contains("duplicate"))return "duplicate";
+        if(t.contains("merge"))return "merge";if(t.contains("rename"))return "brush";if(t.contains("level"))return "levels";if(t.contains("curve"))return "curve";
+        if(t.contains("threshold"))return "threshold";if(t.contains("posterize"))return "posterize";if(t.contains("sharpen"))return "sharpen";if(t.contains("edge"))return "edge";
+        if(t.contains("export"))return "export";if(t.contains("add"))return "layer";return "layer";
     }
     private void addAction(LinearLayout parent,String title,Runnable r){
         LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
