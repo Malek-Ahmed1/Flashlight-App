@@ -303,12 +303,48 @@ public class PhotoStudioActivity extends Activity {
         rightDockContent.addView(actions);
         Button clear=btn("Clear History",false);rightDockContent.addView(clear,new LinearLayout.LayoutParams(-1,dp(38)));
         clear.setOnClickListener(v->{for(Snapshot q:undo)dispose(q);for(Snapshot q:redo)dispose(q);undo.clear();redo.clear();undoLabels.clear();redoLabels.clear();showRightDock("History");status.setText("Undo history cleared");});
-        TextView heading=label("UNDO STEPS  •  newest first",9,ACCENT);heading.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(heading);
-        int n=0;Iterator<String> it=undoLabels.descendingIterator();
-        while(it.hasNext()){String name=it.next();TextView item=label("↶  "+name,10,n++==0?WHITE:MUTED);item.setPadding(dp(7),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(31)));}
-        TextView redoHead=label("REDO STEPS",9,ACCENT);redoHead.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(redoHead);
-        Iterator<String> ri=redoLabels.descendingIterator();while(ri.hasNext()){TextView item=label("↷  "+ri.next(),10,MUTED);item.setPadding(dp(7),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(31)));}
+        TextView heading=label("UNDO STEPS  •  tap a step to travel back",9,ACCENT);heading.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(heading);
+        int index=0;Iterator<String> it=undoLabels.descendingIterator();
+        while(it.hasNext()){
+            final int steps=++index;String name=it.next();
+            Button item=btn("↶  "+name,false);item.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+            item.setTextColor(steps==1?WHITE:MUTED);item.setPadding(dp(9),0,dp(4),0);
+            item.setOnClickListener(v->jumpUndoHistory(steps));
+            rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(36)));
+        }
+        TextView redoHead=label("REDO STEPS  •  tap a step to restore",9,ACCENT);redoHead.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(redoHead);
+        index=0;Iterator<String> ri=redoLabels.descendingIterator();
+        while(ri.hasNext()){
+            final int steps=++index;String name=ri.next();
+            Button item=btn("↷  "+name,false);item.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(9),0,dp(4),0);item.setOnClickListener(v->jumpRedoHistory(steps));
+            rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(36)));
+        }
         if(undoLabels.isEmpty()&&redoLabels.isEmpty())rightDockContent.addView(label("No recorded edits yet.",10,MUTED));
+    }
+    private void jumpUndoHistory(int steps){
+        int count=Math.min(steps,undo.size());
+        for(int i=0;i<count;i++){
+            if(undo.isEmpty())break;
+            redo.addLast(snapshotNow());
+            String name=undoLabels.isEmpty()?"Edit":undoLabels.removeLast();
+            redoLabels.addLast(name);
+            restore(undo.removeLast());
+        }
+        showRightDock("History");
+        status.setText("History moved back "+count+" step"+(count==1?"":"s"));
+    }
+    private void jumpRedoHistory(int steps){
+        int count=Math.min(steps,redo.size());
+        for(int i=0;i<count;i++){
+            if(redo.isEmpty())break;
+            undo.addLast(snapshotNow());
+            String name=redoLabels.isEmpty()?"Edit":redoLabels.removeLast();
+            undoLabels.addLast(name);
+            restore(redo.removeLast());
+        }
+        showRightDock("History");
+        status.setText("History restored "+count+" step"+(count==1?"":"s"));
     }
 
     private void toggleTheater(){
