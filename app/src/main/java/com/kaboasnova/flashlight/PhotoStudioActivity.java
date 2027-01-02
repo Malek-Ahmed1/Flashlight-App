@@ -25,7 +25,7 @@ public class PhotoStudioActivity extends Activity {
     private TextView status, dimensions;
     private final ArrayList<Layer> layers=new ArrayList<>();
     private int selected=-1, brushColor=Color.WHITE, blendMode=0;
-    private float brushSize=18f, brushOpacity=1f;
+    private float brushSize=18f, brushOpacity=1f, brushHardness=100f;
     private boolean eraser=false, editMask=false, selectionMode=false, selecting=false, ellipseSelection=false, cloneMode=false, cloneDrawing=false, gradientMode=false, eyedropperArmed=false;
     private boolean cloneSourceSet=false;
     private float cloneSourceX,cloneSourceY,cloneOffsetX,cloneOffsetY,gradientStartX,gradientStartY;
@@ -104,7 +104,8 @@ public class PhotoStudioActivity extends Activity {
         LinearLayout r3=row();addAction(r3,"Crop square",this::cropSquare);addAction(r3,"Grayscale",()->filter(0));addAction(r3,"Invert",()->filter(1));addAction(r3,"Gaussian blur",()->filter(2));addAction(r3,"Adjustments",this::adjustmentsDialog);addAction(r3,"Blend mode",this::chooseBlend);controls.addView(r3);
         LinearLayout r4=row();addAction(r4,"Add mask",this::addMask);addAction(r4,"Edit mask",this::toggleMaskEdit);addAction(r4,"Scale −",()->scaleLayer(.9f));addAction(r4,"Scale +",()->scaleLayer(1.1f));addAction(r4,"Duplicate",this::duplicateLayer);addAction(r4,"Merge down",this::mergeDown);addAction(r4,"Rename",this::renameLayer);controls.addView(r4);
         LinearLayout r5=row();addAction(r5,"Levels",this::levelsDialog);addAction(r5,"Curves",this::curvesDialog);addAction(r5,"Threshold",this::thresholdDialog);addAction(r5,"Posterize",this::posterizeDialog);addAction(r5,"Sharpen",()->convolution(false));addAction(r5,"Edge detect",()->convolution(true));controls.addView(r5);
-        LinearLayout r6=row();addAction(r6,"Flip H",()->flipLayer(true,false));addAction(r6,"Flip V",()->flipLayer(false,true));addAction(r6,"Rotate 180",this::rotateLayer180);addAction(r6,"Brush opacity",this::brushOpacityDialog);controls.addView(r6);
+        LinearLayout r6=row();addAction(r6,"Flip H",()->flipLayer(true,false));addAction(r6,"Flip V",()->flipLayer(false,true));addAction(r6,"Rotate 180",this::rotateLayer180);addAction(r6,"Brush settings",this::brushSettingsDialog);controls.addView(r6);
+        LinearLayout r7=row();addAction(r7,"Photo filters",this::photoFiltersDialog);controls.addView(r7);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         TextView lh=label("LAYERS  •  select a layer to edit its properties",12,ACCENT);root.addView(lh,new LinearLayout.LayoutParams(-1,dp(30)));
         ScrollView layerScroll=new ScrollView(this);layerScroll.setFillViewport(false);layersPanel=new LinearLayout(this);layersPanel.setOrientation(LinearLayout.VERTICAL);layerScroll.addView(layersPanel);root.addView(layerScroll,new LinearLayout.LayoutParams(-1,dp(112)));
@@ -169,7 +170,7 @@ public class PhotoStudioActivity extends Activity {
     private void activateEyedropper(){if(!valid())return;selectionMode=false;cloneMode=false;gradientMode=false;status.setText("Eyedropper • tap a pixel to sample its color");eyedropperArmed=true;}
     private void toggleSelection(boolean ellipse){if(layers.isEmpty()){toast("Open an image first.");return;}selectionMode=true;ellipseSelection=ellipse;selecting=false;status.setText((ellipse?"Ellipse":"Rectangle")+" selection • drag over the canvas");}
     private void clipSelection(Canvas c){if(selection==null)return;if(ellipseSelection){Path p=new Path();p.addOval(selection,Path.Direction.CW);c.clipPath(p);}else c.clipRect(selection);}
-    private Paint shapePaint(){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(editMask?Color.WHITE:brushColor);p.setAlpha(Math.round(brushOpacity*255));p.setStrokeWidth(brushSize);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(shapeFilled&&drawMode>=2&&drawMode<=3?Paint.Style.FILL:Paint.Style.STROKE);if(eraser)p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));return p;}
+    private Paint shapePaint(){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(editMask?Color.WHITE:brushColor);p.setAlpha(Math.round(brushOpacity*255));p.setStrokeWidth(brushSize);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(shapeFilled&&drawMode>=2&&drawMode<=3?Paint.Style.FILL:Paint.Style.STROKE);if(brushHardness<100f){float blur=Math.max(.5f,brushSize*(100f-brushHardness)/250f);p.setMaskFilter(new BlurMaskFilter(blur,BlurMaskFilter.Blur.NORMAL));}if(eraser)p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));return p;}
     private void drawShape(float x,float y){if(!validQuiet())return;Layer l=layers.get(selected);if(l.locked)return;Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=shapePaint();if(drawMode==1)c.drawLine(shapeStartX,shapeStartY,x,y,p);else{RectF r=new RectF(Math.min(shapeStartX,x),Math.min(shapeStartY,y),Math.max(shapeStartX,x),Math.max(shapeStartY,y));if(drawMode==2)c.drawRect(r,p);else if(drawMode==3)c.drawOval(r,p);}saveProject();status.setText(drawMode==1?"Line drawn":drawMode==2?"Rectangle drawn":"Ellipse drawn");}
     private void fillSelection(){if(!valid())return;if(selection==null){toast("Create a selection first.");return;}Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(editMask?Color.WHITE:brushColor);p.setAlpha(Math.round(brushOpacity*255));c.drawPaint(p);saveProject();canvasView.invalidate();status.setText("Selection filled with foreground color");}
     private void clearSelectionPixels(){if(!valid())return;if(selection==null){toast("Create a selection first.");return;}Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=new Paint();p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));c.drawPaint(p);p.setXfermode(null);saveProject();canvasView.invalidate();status.setText("Selected pixels cleared");}
@@ -224,12 +225,42 @@ public class PhotoStudioActivity extends Activity {
         if(l.mask!=null){Bitmap mask=transformed(l.mask,false,false,true);l.mask.recycle();l.mask=mask;}
         saveProject();refresh();status.setText("Layer rotated 180°");
     }
-    private void brushOpacityDialog(){
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(8),dp(20),dp(8));
-        TextView value=label("Brush opacity: "+Math.round(brushOpacity*100)+"%",13,WHITE);box.addView(value);
-        SeekBar seek=new SeekBar(this);seek.setMax(100);seek.setProgress(Math.round(brushOpacity*100));box.addView(seek);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){brushOpacity=p/100f;value.setText("Brush opacity: "+p+"%");}});
-        new AlertDialog.Builder(this).setTitle("Brush dynamics").setView(box).setPositiveButton("Apply",null).setNegativeButton("Close",null).show();
+    private void brushSettingsDialog(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(6),dp(18),dp(6));
+        TextView sizeLabel=label("Size: "+Math.round(brushSize)+" px",13,WHITE);box.addView(sizeLabel);
+        SeekBar size=new SeekBar(this);size.setMax(239);size.setProgress(Math.max(0,Math.round(brushSize)-1));box.addView(size);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int v,boolean u){brushSize=v+1;sizeLabel.setText("Size: "+(v+1)+" px");}});
+        TextView opacityLabel=label("Opacity: "+Math.round(brushOpacity*100)+"%",13,WHITE);box.addView(opacityLabel);
+        SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(Math.round(brushOpacity*100));box.addView(opacity);
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int v,boolean u){brushOpacity=v/100f;opacityLabel.setText("Opacity: "+v+"%");}});
+        TextView hardnessLabel=label("Hardness: "+Math.round(brushHardness)+"%",13,WHITE);box.addView(hardnessLabel);
+        SeekBar hardness=new SeekBar(this);hardness.setMax(100);hardness.setProgress(Math.round(brushHardness));box.addView(hardness);
+        hardness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int v,boolean u){brushHardness=v;hardnessLabel.setText("Hardness: "+v+"%");}});
+        new AlertDialog.Builder(this).setTitle("Brush dynamics").setView(box).setPositiveButton("Apply",(d,w)->{status.setText("Brush • "+Math.round(brushSize)+" px • "+Math.round(brushOpacity*100)+"% opacity • "+Math.round(brushHardness)+"% hardness");}).setNegativeButton("Close",null).show();
+    }
+    private void photoFiltersDialog(){
+        String[] names={"Sepia","Warm tone","Cool tone","Vintage","Solarize","Posterize","High contrast","Faded"};
+        new AlertDialog.Builder(this).setTitle("Photo filters").setItems(names,(d,which)->applyCreativeFilter(which)).show();
+    }
+    private void applyCreativeFilter(int mode){
+        if(!valid())return;Layer layer=layers.get(selected);if(layer.locked){toast("Unlock this layer first.");return;}
+        int w=layer.bitmap.getWidth(),h=layer.bitmap.getHeight();if((long)w*h>16000000L){toast("Filter limited to 16 megapixels for memory safety.");return;}
+        checkpoint();int[] px=new int[w*h];layer.bitmap.getPixels(px,0,w,0,0,w,h);
+        for(int i=0;i<px.length;i++){
+            int c=px[i],a=Color.alpha(c),r=Color.red(c),g=Color.green(c),b=Color.blue(c),nr=r,ng=g,nb=b;
+            switch(mode){
+                case 0: nr=Math.round(.393f*r+.769f*g+.189f*b);ng=Math.round(.349f*r+.686f*g+.168f*b);nb=Math.round(.272f*r+.534f*g+.131f*b);break;
+                case 1: nr=r+22;ng=g+8;nb=b-10;break;
+                case 2: nr=r-10;ng=g+8;nb=b+24;break;
+                case 3: nr=Math.round(.90f*(.45f*r+.78f*g+.18f*b)+18);ng=Math.round(.90f*(.39f*r+.68f*g+.16f*b)+14);nb=Math.round(.90f*(.30f*r+.52f*g+.13f*b)+8);break;
+                case 4: nr=r<128?255-r:r;ng=g<128?255-g:g;nb=b<128?255-b:b;break;
+                case 5: nr=Math.round(Math.round(r/85f)*85);ng=Math.round(Math.round(g/85f)*85);nb=Math.round(Math.round(b/85f)*85);break;
+                case 6: int y=(r*299+g*587+b*114)/1000;nr=ng=nb=y<128?0:255;break;
+                case 7: nr=Math.round(r*.78f+240*.22f);ng=Math.round(g*.78f+232*.22f);nb=Math.round(b*.78f+215*.22f);break;
+            }
+            px[i]=Color.argb(a,clamp(nr),clamp(ng),clamp(nb));
+        }
+        Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);out.setPixels(px,0,w,0,0,w,h);layer.bitmap.recycle();layer.bitmap=out;saveProject();refresh();status.setText("Photo filter applied • "+new String[]{"Sepia","Warm tone","Cool tone","Vintage","Solarize","Posterize","High contrast","Faded"}[mode]);
     }
     private void renameLayer(){if(!valid())return;EditText e=new EditText(this);e.setText(layers.get(selected).name);new AlertDialog.Builder(this).setTitle("Rename layer").setView(e).setPositiveButton("Save",(d,w)->{String n=e.getText().toString().trim();if(!n.isEmpty()){layers.get(selected).name=n;saveProject();refresh();}}).setNegativeButton("Cancel",null).show();}
     private void scaleLayer(float factor){if(!valid())return;checkpoint();Layer l=layers.get(selected);l.scale=Math.max(.05f,Math.min(8f,l.scale*factor));saveProject();canvasView.invalidate();}
