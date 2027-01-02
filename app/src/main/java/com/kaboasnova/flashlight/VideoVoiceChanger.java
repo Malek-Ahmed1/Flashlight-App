@@ -7,7 +7,6 @@ import android.media.MediaMuxer;
 import java.io.File;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 
 /** Replaces only the audio track of an MP4. Video samples are copied without re-encoding. */
