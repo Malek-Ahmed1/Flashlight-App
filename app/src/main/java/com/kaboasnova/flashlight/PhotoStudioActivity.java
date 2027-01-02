@@ -238,7 +238,7 @@ public class PhotoStudioActivity extends Activity {
     private int clamp(int v){return Math.max(0,Math.min(255,v));}
     private void drawCloneStamp(float x,float y){Layer l=layers.get(selected);if(cloneSnapshot==null)return;float radius=Math.max(1f,brushSize/2f);float sx=x+cloneOffsetX,sy=y+cloneOffsetY;int sl=Math.max(0,(int)(sx-radius)),st=Math.max(0,(int)(sy-radius)),sr=Math.min(cloneSnapshot.getWidth(),(int)(sx+radius)),sb=Math.min(cloneSnapshot.getHeight(),(int)(sy+radius));int dl=(int)(x-radius)+(sl-(int)(sx-radius)),dt=(int)(y-radius)+(st-(int)(sy-radius)),dr=dl+(sr-sl),db=dt+(sb-st);if(sr<=sl||sb<=st)return;Bitmap target=l.bitmap;Canvas cc=new Canvas(target);clipSelection(cc);Path circle=new Path();circle.addCircle(x,y,radius,Path.Direction.CW);cc.save();cc.clipPath(circle);cc.drawBitmap(cloneSnapshot,new Rect(sl,st,sr,sb),new Rect(dl,dt,dr,db),new Paint(3));cc.restore();}
     private Bitmap cropSelectionBitmap(Bitmap source,int left,int top,int width,int height){
-        Bitmap cropped=Bitmap.createBitmap(source,left,top,width,height);
+        Bitmap cropped=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas cropCanvas=new Canvas(cropped);cropCanvas.drawBitmap(source,new Rect(left,top,left+width,top+height),new Rect(0,0,width,height),new Paint(3));
         if(selectionPath==null&&!ellipseSelection)return cropped;
         Bitmap alpha=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         Canvas ac=new Canvas(alpha);Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);fill.setColor(Color.WHITE);
