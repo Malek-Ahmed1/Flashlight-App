@@ -314,17 +314,110 @@ public class PhotoStudioActivity extends Activity {
     }
 
     private void addAiLabPanel(){
-        TextView intro=label("GENERATIVE WORKFLOW  •  ADOBE FIREFLY",10,ACCENT);
-        rightDockContent.addView(intro,new LinearLayout.LayoutParams(-1,dp(24)));
-        TextView note=label("Cloud generation runs in Firefly. This editor does not upload your image or claim an AI connection; export your image, edit it in Firefly, then import the result as a layer.",10,MUTED);
-        note.setPadding(dp(5),dp(3),dp(5),dp(8));
-        rightDockContent.addView(note,new LinearLayout.LayoutParams(-1,-2));
-        addDockRows(rightDockContent,new String[][]{{"Prepare & Share Composite"},{"Open Adobe Firefly"},{"Import AI Result as Layer"},{"Smart Enhance"},{"Standard Upscale"}},new Runnable[]{this::shareCompositeForAi,this::openFirefly,this::pickAiResultAsLayer,this::smartEnhance,this::standardUpscaleDialog});
-        TextView cloud=label("FIRE FLY TOOLS",10,ACCENT);cloud.setPadding(dp(2),dp(10),0,dp(4));rightDockContent.addView(cloud);
-        String[] features={"Generative Fill • add or replace content","Generative Remove • remove objects","Generative Expand • extend the frame","Background Remove • subject-aware cutout","Prompt-based edits and variations"};
-        for(String feature:features){TextView item=label("•  "+feature,10,WHITE);item.setPadding(dp(5),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,-2));}
-        TextView limitation=label("These cloud features require Adobe Firefly and an eligible Adobe account. They are not yet native tools inside Kaboas Nova.",9,MUTED);
-        limitation.setPadding(dp(5),dp(8),dp(5),dp(5));rightDockContent.addView(limitation);
+        LinearLayout hero=new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(11),dp(12),dp(11),dp(12));
+        GradientDrawable heroBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(35,65,105),Color.rgb(35,43,78),Color.rgb(54,37,83)});
+        heroBg.setCornerRadius(dp(12));
+        hero.setBackground(heroBg);
+        TextView eyebrow=label("KABOAS NOVA  /  CREATIVE AI",9,Color.rgb(174,211,255));
+        eyebrow.setTypeface(null,1);
+        hero.addView(eyebrow);
+        TextView heading=label("AI Editing Lab",21,WHITE);
+        heading.setTypeface(null,1);
+        heading.setPadding(0,dp(4),0,dp(3));
+        hero.addView(heading);
+        TextView sub=label("A focused workspace for intelligent image workflows.",10,Color.rgb(216,226,246));
+        hero.addView(sub);
+        rightDockContent.addView(hero,new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout context=row();
+        context.setGravity(Gravity.CENTER_VERTICAL);
+        context.setPadding(dp(3),dp(9),dp(3),dp(8));
+        TextView contextTitle=label("ACTIVE CONTEXT",9,ACCENT);
+        contextTitle.setTypeface(null,1);
+        context.addView(contextTitle,new LinearLayout.LayoutParams(0,dp(22),1));
+        TextView contextValue=label(valid()?(selection!=null?"Selection active":"Full image"):"No image loaded",9,
+                valid()?Color.rgb(130,220,175):MUTED);
+        context.addView(contextValue);
+        rightDockContent.addView(context);
+
+        TextView generateTitle=label("GENERATIVE TOOLS",10,WHITE);
+        generateTitle.setTypeface(null,1);
+        generateTitle.setPadding(dp(3),dp(5),0,dp(6));
+        rightDockContent.addView(generateTitle);
+        String[][] toolsData={
+                {"✦","Generative Fill","Add or replace selected content"},
+                {"⌫","Generative Remove","Remove objects from a selection"},
+                {"↗","Generative Expand","Extend the image beyond its edges"},
+                {"◐","Background Removal","Create a clean subject cutout"}
+        };
+        for(String[] item:toolsData){
+            LinearLayout card=new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(8),dp(7),dp(6),dp(7));
+            GradientDrawable cardBg=new GradientDrawable();
+            cardBg.setColor(Color.rgb(27,40,61));
+            cardBg.setCornerRadius(dp(9));
+            cardBg.setStroke(dp(1),Color.rgb(48,67,94));
+            card.setBackground(cardBg);
+            TextView glyph=label(item[0],18,Color.rgb(154,197,255));
+            glyph.setGravity(Gravity.CENTER);
+            card.addView(glyph,new LinearLayout.LayoutParams(dp(30),dp(34)));
+            LinearLayout copy=new LinearLayout(this);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            TextView name=label(item[1],10,WHITE);name.setTypeface(null,1);
+            TextView desc=label(item[2],8,MUTED);
+            copy.addView(name);copy.addView(desc);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);
+            cp.leftMargin=dp(5);card.addView(copy,cp);
+            rightDockContent.addView(card,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,dp(5));
+            View spacer=new View(this);rightDockContent.addView(spacer,gap);
+        }
+
+        TextView promptTitle=label("PROMPT",10,WHITE);
+        promptTitle.setTypeface(null,1);
+        promptTitle.setPadding(dp(3),dp(7),0,dp(5));
+        rightDockContent.addView(promptTitle);
+        EditText prompt=new EditText(this);
+        prompt.setHint("Describe the change you want…");
+        prompt.setTextColor(WHITE);
+        prompt.setHintTextColor(Color.rgb(125,145,171));
+        prompt.setTextSize(10);
+        prompt.setGravity(Gravity.TOP|Gravity.LEFT);
+        prompt.setMinLines(3);prompt.setMaxLines(5);
+        prompt.setPadding(dp(9),dp(8),dp(9),dp(8));
+        prompt.setBackground(bg(Color.rgb(15,24,39),9));
+        rightDockContent.addView(prompt,new LinearLayout.LayoutParams(-1,dp(82)));
+
+        TextView promptTip=label("Describe the subject, the change, and the visual style.",8,MUTED);
+        promptTip.setPadding(dp(4),dp(4),dp(3),dp(8));
+        rightDockContent.addView(promptTip);
+
+        TextView localTitle=label("LOCAL IMAGE TOOLS",10,ACCENT);
+        localTitle.setTypeface(null,1);
+        localTitle.setPadding(dp(3),dp(8),0,dp(5));
+        rightDockContent.addView(localTitle);
+        addDockRows(rightDockContent,new String[][]{
+                {"Smart Enhance"},
+                {"Standard Upscale"}
+        },new Runnable[]{this::smartEnhance,this::standardUpscaleDialog});
+
+        TextView workflow=label("WORKFLOW",9,Color.rgb(174,211,255));
+        workflow.setTypeface(null,1);
+        workflow.setPadding(dp(3),dp(11),0,dp(4));
+        rightDockContent.addView(workflow);
+        TextView steps=label("01  Select an area or choose a layer\n02  Describe the intended edit\n03  Review the result as a separate layer",9,MUTED);
+        steps.setPadding(dp(7),dp(7),dp(5),dp(8));
+        steps.setBackground(bg(Color.rgb(17,27,43),8));
+        rightDockContent.addView(steps,new LinearLayout.LayoutParams(-1,-2));
+
+        TextView footer=label("AI tool panels are designed here as the editor's workspace. Generative execution is not connected in this build.",8,MUTED);
+        footer.setPadding(dp(5),dp(9),dp(5),dp(5));
+        rightDockContent.addView(footer,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private void shareCompositeForAi(){
