@@ -160,7 +160,7 @@ public class PhotoStudioActivity extends Activity {
         leftToolbox=new LinearLayout(this);leftToolbox.setOrientation(1);leftToolbox.setPadding(dp(3),dp(4),dp(3),dp(4));leftToolbox.setBackground(bg(PANEL,10));
         TextView toolsTitle=label("TOOLBOX",10,ACCENT);toolsTitle.setTypeface(null,1);leftToolbox.addView(toolsTitle,new LinearLayout.LayoutParams(-1,dp(24)));
         ScrollView toolScroll=new ScrollView(this);LinearLayout toolGrid=new LinearLayout(this);toolGrid.setOrientation(1);toolScroll.addView(toolGrid);
-        addGridRows(toolGrid,new String[][]{{"Move layer"},{"Rect Select"},{"Ellipse Select"},{"Free Select"},{"Magnetic Lasso"},{"Fuzzy Select"},{"Quick Select"},{"Crop Selection"},{"Brush"},{"Pencil"},{"Eraser"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"},{"Clone Stamp"},{"Heal"},{"Text"},{"Gradient"},{"Bucket"},{"Eyedropper"},{"Color"},{"Zoom"},{"Rotate"},{"Scale"},{"Perspective"},{"Shear"},{"Flip H"},{"Flip V"}},new Runnable[]{
+        addToolboxRows(toolGrid,new String[][]{{"Move layer"},{"Rect Select"},{"Ellipse Select"},{"Free Select"},{"Magnetic Lasso"},{"Fuzzy Select"},{"Quick Select"},{"Crop Selection"},{"Brush"},{"Pencil"},{"Eraser"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"},{"Clone Stamp"},{"Heal"},{"Text"},{"Gradient"},{"Bucket"},{"Eyedropper"},{"Color"},{"Zoom"},{"Rotate"},{"Scale"},{"Perspective"},{"Shear"},{"Flip H"},{"Flip V"}},new Runnable[]{
             ()->{if(valid())setTool(false);},()->toggleSelection(false),()->toggleSelection(true),()->toggleFreeLasso(false),()->toggleFreeLasso(true),()->armFuzzy(false),()->armFuzzy(true),this::cropSelection,
             ()->setTool(false),()->setTool(false),()->setTool(true),()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3),this::toggleClone,this::toggleClone,this::addText,this::toggleGradient,()->setShapeTool(4),this::activateEyedropper,this::chooseColor,this::fitLayer,this::rotateLayer,this::freeTransformDialog,()->transformModeDialog(1),()->flipLayer(true,false),()->flipLayer(false,true),()->flipLayer(true,false),()->flipLayer(false,true)
         });
@@ -191,6 +191,14 @@ public class PhotoStudioActivity extends Activity {
         status=label("Ready  •  GIMP-style dock workspace",10,MUTED);root.addView(status,new LinearLayout.LayoutParams(-1,dp(19)));
         layersPanel=new LinearLayout(this);
         setContentView(root);showRightDock("Advanced");refresh();
+    }
+
+    private void addToolboxRows(LinearLayout host,String[][] names,Runnable[] actions){
+        LinearLayout line=null;
+        for(int i=0;i<names.length;i++){
+            if(i%2==0){line=row();host.addView(line,new LinearLayout.LayoutParams(-1,dp(62)));}
+            addGridAction(line,names[i][0],actions[i]);
+        }
     }
 
     private void showMenu(String name){
