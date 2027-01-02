@@ -465,7 +465,7 @@ public class PhotoStudioActivity extends Activity {
         SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(Math.round(l.opacity*100));box.addView(opacity);
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int v,boolean user){opacityLabel.setText("Opacity: "+v+"%");}});
         TextView blendLabel=label("Blend mode",12,MUTED);box.addView(blendLabel);
-        String[] blendNames={"Normal","Multiply","Screen","Add","Darken","Lighten","Overlay","Source Atop","Destination Over","Xor"};
+        String[] blendNames={"Normal","Multiply","Screen","Add","Darken","Lighten","Source Atop","Destination Over","Xor","Source In","Source Out","Destination Atop"};
         Spinner blend=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,blendNames);blend.setAdapter(adapter);blend.setSelection(Math.max(0,Math.min(blendNames.length-1,l.blend)));box.addView(blend);
         CheckBox visible=new CheckBox(this);visible.setText("Layer visible");visible.setTextColor(WHITE);visible.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));visible.setChecked(l.visible);box.addView(visible);
         CheckBox locked=new CheckBox(this);locked.setText("Protect layer from editing");locked.setTextColor(WHITE);locked.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));locked.setChecked(l.locked);box.addView(locked);
