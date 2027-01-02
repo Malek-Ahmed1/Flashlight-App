@@ -163,7 +163,7 @@ public class PhotoStudioActivity extends Activity {
         HorizontalScrollView menuScroll=new HorizontalScrollView(this);menuScroll.setHorizontalScrollBarEnabled(false);
         menuStrip=row();menuStrip.setPadding(dp(2),dp(1),dp(2),dp(1));
         String[] menus={"File","Edit","Select","View","Image","Layer","Colors","Tools","Filters","Windows","Help"};
-        for(String name:menus){Button m=btn(name,false);m.setTextSize(10);m.setMinHeight(dp(32));menuStrip.addView(m,new LinearLayout.LayoutParams(-2,dp(32)));m.setOnClickListener(v->showMenu(name));}
+        for(String name:menus){TextView m=label(name,11,WHITE);m.setGravity(Gravity.CENTER);m.setPadding(dp(10),0,dp(10),0);m.setBackground(bg(PANEL2,5));menuStrip.addView(m,new LinearLayout.LayoutParams(-2,dp(32)));m.setOnClickListener(v->showMenu(name,m));}
         menuScroll.addView(menuStrip);root.addView(menuScroll,new LinearLayout.LayoutParams(-1,dp(36)));
 
         dimensions=label("No document • Open an image to begin",10,MUTED);root.addView(dimensions,new LinearLayout.LayoutParams(-1,dp(19)));
@@ -215,7 +215,9 @@ public class PhotoStudioActivity extends Activity {
         }
     }
 
-    private void showMenu(String name){
+    private PopupWindow activeMenuPopup;
+    private void showMenu(String name,View anchor){
+        if(activeMenuPopup!=null&&activeMenuPopup.isShowing())activeMenuPopup.dismiss();
         String[] items;
         Runnable[] actions;
         switch(name){
@@ -261,13 +263,40 @@ public class PhotoStudioActivity extends Activity {
                 break;
             default:
                 items=new String[]{"Photo Studio Help","Tool Guide","About Photo Studio"};
-                actions=new Runnable[]{()->showHelpDialog(),()->showToolGuide(),()->new AlertDialog.Builder(this).setMessage("Kaboas Nova Photo Studio • layered raster editor").setPositiveButton("OK",null).show()};
+                actions=new Runnable[]{this::showHelpDialog,this::showToolGuide,()->new AlertDialog.Builder(this).setMessage("Kaboas Nova Photo Studio • layered raster editor").setPositiveButton("OK",null).show()};
         }
-        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(8),dp(6),dp(8),dp(6));
-        ScrollView scroll=new ScrollView(this);scroll.addView(box);
-        for(int i=0;i<items.length;i++){final Runnable a=actions[i];Button b=btn(items[i],false);b.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);box.addView(b,new LinearLayout.LayoutParams(-1,dp(40)));b.setOnClickListener(v->{((AlertDialog)v.getTag()).dismiss();a.run();});}
-        AlertDialog d=new AlertDialog.Builder(this).setTitle(name).setView(scroll).setNegativeButton("Close",null).create();
-        for(int i=0;i<box.getChildCount();i++)box.getChildAt(i).setTag(d);d.show();
+        LinearLayout menu=new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setPadding(dp(5),dp(5),dp(5),dp(5));
+        menu.setBackground(bg(PANEL,8));
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout entries=new LinearLayout(this);
+        entries.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(entries);
+        menu.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        for(int i=0;i<items.length;i++){
+            final Runnable action=actions[i];
+            TextView item=label(items[i],13,WHITE);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(13),0,dp(10),0);
+            item.setMinHeight(dp(42));
+            item.setBackground(bg(PANEL,5));
+            entries.addView(item,new LinearLayout.LayoutParams(-1,dp(42)));
+            item.setOnClickListener(v->{
+                if(activeMenuPopup!=null)activeMenuPopup.dismiss();
+                action.run();
+            });
+        }
+        int maxHeight=(int)(getResources().getDisplayMetrics().heightPixels*.72f);
+        activeMenuPopup=new PopupWindow(menu,dp(252),Math.min(dp(42*items.length+10),maxHeight),true);
+        activeMenuPopup.setBackgroundDrawable(bg(PANEL,8));
+        activeMenuPopup.setOutsideTouchable(true);
+        activeMenuPopup.setElevation(dp(12));
+        activeMenuPopup.setOnDismissListener(()->anchor.setBackground(bg(PANEL2,5)));
+        anchor.setBackground(bg(Color.rgb(35,75,105),5));
+        activeMenuPopup.showAsDropDown(anchor,0,dp(2),Gravity.START);
     }
 
     private void addDockRows(LinearLayout host,String[][] names,Runnable[] actions){
