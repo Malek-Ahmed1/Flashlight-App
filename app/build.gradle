@@ -54,6 +54,7 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     // Start.io Android Ads SDK. Keep the version pinned for reproducible builds.
     implementation 'com.startapp:inapp-sdk:5.5.2'
     implementation 'androidx.media3:media3-transformer:1.11.2'

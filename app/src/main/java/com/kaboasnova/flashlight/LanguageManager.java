@@ -1,11 +1,8 @@
 package com.kaboasnova.flashlight;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import java.util.Locale;
-import java.util.HashMap;
-import java.util.Map;
 
 public final class LanguageManager {
     private static final String PREFS = "kaboas_nova_tools";
