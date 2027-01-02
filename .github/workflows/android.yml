@@ -2,7 +2,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [ "main", "fix/studio-document-editor" ]
+    branches: [ "main", "fix/studio-document-editor", "feature/pro-photo-studio" ]
   workflow_dispatch:
 
 permissions:
