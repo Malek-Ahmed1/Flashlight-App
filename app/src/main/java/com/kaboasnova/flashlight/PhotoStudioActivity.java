@@ -14,7 +14,7 @@ import java.io.*;
 import java.util.*;
 import org.json.*;
 
-public class PhotoStudioActivity extends Activity {
+// Dedicated layered raster workspace for Kaboas Nova.\npublic class PhotoStudioActivity extends Activity {
     private static final int BG=Color.rgb(10,16,29), PANEL=Color.rgb(22,32,51), PANEL2=Color.rgb(29,43,66), ACCENT=Color.rgb(65,180,245), WHITE=Color.rgb(242,247,255), MUTED=Color.rgb(160,178,202);
     private static final int PICK_BASE=8101, PICK_LAYER=8102, SAVE_IMAGE=8103;
     private LinearLayout root, tools, layersPanel, layerRows;
