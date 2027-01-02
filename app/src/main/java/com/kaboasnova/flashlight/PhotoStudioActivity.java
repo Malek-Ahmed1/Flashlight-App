@@ -47,7 +47,8 @@ public class PhotoStudioActivity extends Activity {
     private Uri pendingSave;
     private final ArrayDeque<Snapshot> undo=new ArrayDeque<>(), redo=new ArrayDeque<>();
     private final ArrayDeque<String> undoLabels=new ArrayDeque<>(), redoLabels=new ArrayDeque<>();
-    private File projectDir;
+    private File projectDir, projectsRoot;
+    private String projectName="Untitled";
     private boolean showGrid=false,showRulers=false,snapEnabled=false,showGuides=true;
     private final ArrayList<Float> verticalGuides=new ArrayList<>(),horizontalGuides=new ArrayList<>();
     private static class Group { String id,name; boolean visible=true; Group(String i,String n){id=i;name=n;} }
@@ -72,8 +73,17 @@ public class PhotoStudioActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        projectDir=new File(getFilesDir(),"photo-studio-pro");
-        if(!projectDir.exists()) projectDir.mkdirs();
+        projectsRoot=new File(getFilesDir(),"photo-studio-projects");
+        if(!projectsRoot.exists())projectsRoot.mkdirs();
+        File legacy=new File(getFilesDir(),"photo-studio-pro");
+        File firstProject=new File(projectsRoot,"Untitled");
+        if(legacy.exists()&&new File(legacy,"project.json").exists()&&!firstProject.exists()){
+            if(!legacy.renameTo(firstProject)){firstProject=legacy;}
+        }
+        if(!firstProject.exists())firstProject.mkdirs();
+        projectDir=firstProject;
+        projectName=readProjectName(projectDir,"Untitled");
+        writeProjectName(projectDir,projectName);
         loadProject();
         buildUi();
     }
@@ -249,11 +259,13 @@ public class PhotoStudioActivity extends Activity {
         if("Advanced".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Tool Options"},{"Brush Presets"},{"Brush Settings"},{"Advanced Picker"},{"Color"},{"Layer Effects"},{"Layer Properties"},{"Blend Mode"},{"Guides"},{"Grid"},{"Snap"}},new Runnable[]{()->{workspaceToolName.setText("TOOL OPTIONS  •  selected tool");},this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker,this::chooseColor,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::guidesDialog,()->{showGrid=!showGrid;canvasView.invalidate();},()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}});
         }else if("Project Box".equals(tab)){
-            TextView info=label("CURRENT PROJECT",10,WHITE);rightDockContent.addView(info);rightDockContent.addView(label(layers.isEmpty()?"No active document":"Document: "+layers.get(0).name,10,MUTED));
+            TextView info=label("PROJECT BROWSER",10,WHITE);rightDockContent.addView(info);
+            TextView name=label("Name: "+projectName,11,ACCENT);rightDockContent.addView(name);
+            rightDockContent.addView(label(layers.isEmpty()?"No active document":"Document: "+layers.get(0).name,10,MUTED));
             if(!layers.isEmpty())rightDockContent.addView(label("Canvas: "+layers.get(0).bitmap.getWidth()+" × "+layers.get(0).bitmap.getHeight()+" px",10,MUTED));
             rightDockContent.addView(label("Layers: "+layers.size()+"   Selected: "+(selected>=0?selected+1:"—"),10,MUTED));
-            rightDockContent.addView(label("Autosave: enabled  •  Native editable project",9,MUTED));
-            addDockRows(rightDockContent,new String[][]{{"Open Image"},{"Import Layer"},{"New Layer"},{"Save Project"},{"Export Image"},{"Project Settings"}},new Runnable[]{this::pickBase,this::pickLayer,this::newPaintLayer,this::saveProject,this::exportDialog,()->toast("Project settings are stored with the editable project.")});
+            rightDockContent.addView(label("Autosave: enabled  •  Editable project files",9,MUTED));
+            addDockRows(rightDockContent,new String[][]{{"New Project"},{"Open Project"},{"Rename Project"},{"Open Image"},{"Import Layer"},{"New Layer"},{"Save Project"},{"Export Image"}},new Runnable[]{this::newProjectDialog,this::openProjectBrowser,this::renameProjectDialog,this::pickBase,this::pickLayer,this::newPaintLayer,this::saveProject,this::exportDialog});
         }else if("Brushes".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Brush Presets"},{"Brush Settings"},{"Brush Size"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"}},new Runnable[]{this::brushPresetsDialog,this::brushSettingsDialog,this::brushSettingsDialog,()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3)});
             rightDockContent.addView(label("Brush dynamics • size / opacity / hardness / spacing",9,MUTED));
@@ -884,6 +896,59 @@ public class PhotoStudioActivity extends Activity {
         if(index<=0||index>=layers.size())return;checkpoint();Collections.swap(layers,index,index-1);selected=index-1;saveProject();refresh();
     }
     private boolean validQuiet(){return selected>=0&&selected<layers.size();}
+    private String safeProjectFolder(String name){
+        String value=name==null?"":name.trim().replaceAll("[^A-Za-z0-9 _-]","").replaceAll("\\s+"," ");
+        return value.isEmpty()?"Untitled":value.length()>40?value.substring(0,40).trim():value;
+    }
+    private String readProjectName(File dir,String fallback){
+        File f=new File(dir,"project_name.txt");
+        if(!f.exists())return fallback;
+        try{return safeProjectFolder(new String(readAll(new FileInputStream(f)),"UTF-8"));}catch(Exception e){return fallback;}
+    }
+    private void writeProjectName(File dir,String name){
+        try(FileOutputStream o=new FileOutputStream(new File(dir,"project_name.txt"))){o.write(name.getBytes("UTF-8"));}catch(Exception ignored){}
+    }
+    private void clearHistoryStacks(){
+        for(Snapshot q:undo)dispose(q);for(Snapshot q:redo)dispose(q);
+        undo.clear();redo.clear();undoLabels.clear();redoLabels.clear();
+    }
+    private void newProjectDialog(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Project name");input.setText("New Project");
+        new AlertDialog.Builder(this).setTitle("Create project").setView(input)
+            .setPositiveButton("Create",(d,w)->{
+                String name=safeProjectFolder(input.getText().toString());
+                saveProject();
+                File dir=new File(projectsRoot,name);int n=2;
+                while(dir.exists()){dir=new File(projectsRoot,name+" "+(n++));}
+                if(!dir.mkdirs()){toast("Could not create project folder.");return;}
+                clearLayers();clearHistoryStacks();projectDir=dir;projectName=dir.getName();writeProjectName(projectDir,projectName);selected=-1;refresh();showRightDock("Project Box");status.setText("Created project • "+projectName);
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void openProjectBrowser(){
+        if(projectsRoot==null||!projectsRoot.exists()){toast("No saved projects folder.");return;}
+        File[] dirs=projectsRoot.listFiles(File::isDirectory);
+        if(dirs==null||dirs.length==0){toast("No saved projects yet.");return;}
+        Arrays.sort(dirs,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        String[] names=new String[dirs.length];
+        for(int i=0;i<dirs.length;i++)names[i]=readProjectName(dirs[i],dirs[i].getName())+(dirs[i].equals(projectDir)?"  •  OPEN":"");
+        new AlertDialog.Builder(this).setTitle("Open saved project").setItems(names,(d,which)->{
+            File chosen=dirs[which];if(chosen.equals(projectDir))return;
+            saveProject();clearLayers();clearHistoryStacks();projectDir=chosen;projectName=readProjectName(chosen,chosen.getName());loadProject();refresh();showRightDock("Project Box");status.setText("Opened project • "+projectName);
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void renameProjectDialog(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setText(projectName);
+        new AlertDialog.Builder(this).setTitle("Rename project").setView(input)
+            .setPositiveButton("Save",(d,w)->{
+                String name=safeProjectFolder(input.getText().toString());
+                File target=new File(projectsRoot,name);
+                if(!target.equals(projectDir)&&target.exists()){toast("A project with that name already exists.");return;}
+                File old=projectDir;
+                if(!target.equals(old)&&!old.renameTo(target)){toast("Could not rename project folder.");return;}
+                projectDir=target;projectName=name;writeProjectName(projectDir,projectName);showRightDock("Project Box");status.setText("Project renamed • "+projectName);
+            }).setNegativeButton("Cancel",null).show();
+    }
+
     private void saveProject(){if(layers.isEmpty())return;try{saveEditorPreferences();JSONArray arr=new JSONArray();for(int i=0;i<layers.size();i++){Layer l=layers.get(i);String fn="layer-"+i+".png";File tmp=new File(projectDir,fn+".tmp"),dst=new File(projectDir,fn);try(FileOutputStream o=new FileOutputStream(tmp)){l.bitmap.compress(Bitmap.CompressFormat.PNG,100,o);}if(dst.exists())dst.delete();tmp.renameTo(dst);JSONObject j=new JSONObject();j.put("file",fn);j.put("name",l.name);j.put("visible",l.visible);j.put("locked",l.locked);j.put("opacity",l.opacity);j.put("x",l.x);j.put("y",l.y);j.put("scale",l.scale);j.put("rotation",l.rotation);j.put("blend",l.blend);if(l.groupId!=null)j.put("groupId",l.groupId);j.put("adjustmentType",l.adjustmentType);j.put("adjustmentAmount",l.adjustmentAmount);j.put("skewX",l.skewX);j.put("skewY",l.skewY);j.put("perspectiveX",l.perspectiveX);j.put("perspectiveY",l.perspectiveY);j.put("warpBend",l.warpBend);if(l.editableText!=null){j.put("editableText",l.editableText);j.put("textSize",l.textSize);j.put("textX",l.textX);j.put("textY",l.textY);j.put("textColor",l.textColor);j.put("textFamily",l.textFamily);j.put("textStyle",l.textStyle);j.put("textAlign",l.textAlign);j.put("textOutline",l.textOutline);j.put("textLineSpacing",l.textLineSpacing);j.put("textUnderline",l.textUnderline);j.put("textStrike",l.textStrike);j.put("textShadow",l.textShadow);j.put("textShadowColor",l.textShadowColor);j.put("textShadowRadius",l.textShadowRadius);j.put("textShadowDx",l.textShadowDx);j.put("textShadowDy",l.textShadowDy);j.put("textBackground",l.textBackground);j.put("textBackgroundColor",l.textBackgroundColor);j.put("textBackgroundPadding",l.textBackgroundPadding);}if(l.mask!=null){String mf="mask-"+i+".png";try(FileOutputStream mo=new FileOutputStream(new File(projectDir,mf))){l.mask.compress(Bitmap.CompressFormat.PNG,100,mo);}j.put("mask",mf);}arr.put(j);}File f=new File(projectDir,"project.json.tmp");try(FileOutputStream o=new FileOutputStream(f)){o.write(arr.toString().getBytes("UTF-8"));}File target=new File(projectDir,"project.json");if(target.exists())target.delete();f.renameTo(target);status.setText("Project auto-saved • "+layers.size()+" editable layers");}catch(Exception e){status.setText("Project save failed: "+e.getMessage());}}
     private void loadProject(){loadEditorPreferences();File f=new File(projectDir,"project.json");if(!f.exists())return;try{JSONArray a=new JSONArray(new String(readAll(new FileInputStream(f)),"UTF-8"));for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);Bitmap b=BitmapFactory.decodeFile(new File(projectDir,j.getString("file")).getAbsolutePath());if(b==null)continue;Layer l=new Layer(j.optString("name","Layer"),b);l.visible=j.optBoolean("visible",true);l.locked=j.optBoolean("locked",false);l.opacity=(float)j.optDouble("opacity",1);l.x=(float)j.optDouble("x",0);l.y=(float)j.optDouble("y",0);l.scale=(float)j.optDouble("scale",1);l.rotation=(float)j.optDouble("rotation",0);l.blend=j.optInt("blend",0);l.groupId=j.optString("groupId",null);l.adjustmentType=j.optInt("adjustmentType",0);l.adjustmentAmount=(float)j.optDouble("adjustmentAmount",0);l.skewX=(float)j.optDouble("skewX",0);l.skewY=(float)j.optDouble("skewY",0);l.perspectiveX=(float)j.optDouble("perspectiveX",0);l.perspectiveY=(float)j.optDouble("perspectiveY",0);l.warpBend=(float)j.optDouble("warpBend",0);if(j.has("editableText")){l.editableText=j.optString("editableText");l.textSize=(float)j.optDouble("textSize",64);l.textX=(float)j.optDouble("textX",0);l.textY=(float)j.optDouble("textY",0);l.textColor=j.optInt("textColor",Color.WHITE);l.textFamily=j.optInt("textFamily",0);l.textStyle=j.optInt("textStyle",0);l.textAlign=j.optInt("textAlign",0);l.textOutline=j.optBoolean("textOutline",false);l.textLineSpacing=(float)j.optDouble("textLineSpacing",1.2);l.textUnderline=j.optBoolean("textUnderline",false);l.textStrike=j.optBoolean("textStrike",false);l.textShadow=j.optBoolean("textShadow",false);l.textShadowColor=j.optInt("textShadowColor",Color.BLACK);l.textShadowRadius=(float)j.optDouble("textShadowRadius",0);l.textShadowDx=(float)j.optDouble("textShadowDx",0);l.textShadowDy=(float)j.optDouble("textShadowDy",0);l.textBackground=j.optBoolean("textBackground",false);l.textBackgroundColor=j.optInt("textBackgroundColor",0xff26364f);l.textBackgroundPadding=(float)j.optDouble("textBackgroundPadding",8);}String mf=j.optString("mask","");if(!mf.isEmpty())l.mask=BitmapFactory.decodeFile(new File(projectDir,mf).getAbsolutePath());layers.add(l);}selected=layers.size()-1;for(Layer l:layers)if(l.groupId!=null){boolean exists=false;for(Group g:layerGroups)if(g.id.equals(l.groupId))exists=true;if(!exists)layerGroups.add(new Group(l.groupId,"Layer Group"));}}catch(Exception e){layers.clear();}}
     private void saveEditorPreferences(){try{JSONObject j=new JSONObject();j.put("showGrid",showGrid);j.put("showRulers",showRulers);j.put("showGuides",showGuides);j.put("snapEnabled",snapEnabled);JSONArray v=new JSONArray(),h=new JSONArray();for(Float x:verticalGuides)v.put(x);for(Float y:horizontalGuides)h.put(y);j.put("vertical",v);j.put("horizontal",h);try(FileOutputStream o=new FileOutputStream(new File(projectDir,"editor-settings.json"))){o.write(j.toString().getBytes("UTF-8"));}}catch(Exception ignored){}}
