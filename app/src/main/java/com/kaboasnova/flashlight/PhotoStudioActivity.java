@@ -131,26 +131,47 @@ public class PhotoStudioActivity extends Activity {
         else if("Workspace".equals(tab))addGridRows(content,new String[][]{{"Guides",},{"Rulers",},{"Grid",},{"Snap",},{"Advanced Picker",},{"Gradient Mask",},{"Mask Feather",},{"Add mask",},{"Edit mask",},{"Invert mask",},{"Apply mask",},{"Remove mask",},{"Group Layers",},{"Ungroup",},{"Group Toggle",},{"Layer effects",},{"Layer properties",},{"Blend mode",},{"Duplicate",},{"Merge down",},{"Rename",}},new Runnable[]{this::guidesDialog,()->{showRulers=!showRulers;saveProject();canvasView.invalidate();},()->{showGrid=!showGrid;saveProject();canvasView.invalidate();},()->{snapEnabled=!snapEnabled;saveProject();status.setText("Snap "+(snapEnabled?"enabled":"disabled"));},this::advancedColorPicker,this::gradientMaskDialog,this::maskFeatherDialog,this::addMask,this::toggleMaskEdit,this::invertMask,this::applyMask,this::removeMask,this::groupSelectedLayers,this::ungroupSelectedLayer,this::toggleSelectedGroup,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::duplicateLayer,this::mergeDown,this::renameLayer});
     }
     private void buildUi(){
-        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(8),dp(5),dp(8),dp(5));root.setBackgroundColor(BG);
-        LinearLayout head=row();Button back=btn("‹",false);back.setTextSize(25);head.addView(back,new LinearLayout.LayoutParams(dp(42),dp(44)));back.setOnClickListener(v->finish());
-        TextView title=label("PHOTO STUDIO",16,WHITE);title.setTypeface(null,1);head.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
-        Button undoBtn=btn("↶",false);head.addView(undoBtn,new LinearLayout.LayoutParams(dp(46),dp(40)));undoBtn.setOnClickListener(v->undo());
-        Button redoBtn=btn("↷",false);head.addView(redoBtn,new LinearLayout.LayoutParams(dp(46),dp(40)));redoBtn.setOnClickListener(v->redo());
-        Button save=btn("Export",true);head.addView(save,new LinearLayout.LayoutParams(dp(78),dp(40)));save.setOnClickListener(v->exportDialog());root.addView(head);
-        dimensions=label("No document • Open an image to begin",11,MUTED);root.addView(dimensions,new LinearLayout.LayoutParams(-1,dp(22)));
-        canvasFrame=new FrameLayout(this);canvasFrame.setBackground(bg(Color.rgb(34,43,58),8));canvasView=new EditorCanvas(this);canvasFrame.addView(canvasView,new FrameLayout.LayoutParams(-1,-1));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,0,1);cp.setMargins(0,dp(3),0,dp(5));root.addView(canvasFrame,cp);
-        toolOptionsPanel=new LinearLayout(this);toolOptionsPanel.setOrientation(1);toolOptionsPanel.setPadding(dp(8),dp(3),dp(8),dp(3));toolOptionsPanel.setBackground(bg(PANEL,10));
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(6),dp(4),dp(6),dp(4));root.setBackgroundColor(BG);
+
+        // Compact top bar: document actions stay reachable while the canvas remains central.
+        LinearLayout head=row();head.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=btn("‹",false);back.setTextSize(24);head.addView(back,new LinearLayout.LayoutParams(dp(40),dp(44)));back.setOnClickListener(v->finish());
+        Button menu=btn("☰",true);menu.setTextSize(18);head.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(40)));
+        TextView title=label("PHOTO STUDIO",14,WHITE);title.setTypeface(null,1);title.setSingleLine(true);head.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button undoBtn=btn("↶",false);head.addView(undoBtn,new LinearLayout.LayoutParams(dp(42),dp(40)));undoBtn.setOnClickListener(v->undo());
+        Button redoBtn=btn("↷",false);head.addView(redoBtn,new LinearLayout.LayoutParams(dp(42),dp(40)));redoBtn.setOnClickListener(v->redo());
+        Button save=btn("Export",true);head.addView(save,new LinearLayout.LayoutParams(dp(70),dp(40)));save.setOnClickListener(v->exportDialog());
+        root.addView(head,new LinearLayout.LayoutParams(-1,dp(48)));
+        dimensions=label("No document • Open an image to begin",10,MUTED);root.addView(dimensions,new LinearLayout.LayoutParams(-1,dp(20)));
+
+        // Canvas fills the workspace. The toolbox is a real left-side drawer layered above it.
+        FrameLayout workspace=new FrameLayout(this);workspace.setBackground(bg(Color.rgb(34,43,58),8));
+        canvasFrame=new FrameLayout(this);canvasView=new EditorCanvas(this);canvasFrame.addView(canvasView,new FrameLayout.LayoutParams(-1,-1));
+        workspace.addView(canvasFrame,new FrameLayout.LayoutParams(-1,-1));
+
+        LinearLayout drawer=new LinearLayout(this);drawer.setOrientation(LinearLayout.HORIZONTAL);drawer.setPadding(dp(4),dp(4),dp(4),dp(4));drawer.setBackground(bg(PANEL,12));drawer.setElevation(dp(12));
+        LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.VERTICAL);nav.setPadding(0,0,dp(3),0);drawer.addView(nav,new LinearLayout.LayoutParams(dp(76),-1));
+        dockPanel=new LinearLayout(this);dockPanel.setOrientation(LinearLayout.VERTICAL);dockPanel.setPadding(dp(3),dp(3),dp(3),dp(3));dockPanel.setBackground(bg(PANEL2,10));
+        drawer.addView(dockPanel,new LinearLayout.LayoutParams(dp(174),-1));
+        String[] tabNames={"Tools","Select","Brush","Layers","Color","Transform","Workspace"};
+        String[] tabIcons={"✥","⌖","✎","▤","◉","⤢","⚙"};
+        for(int i=0;i<tabNames.length;i++){
+            final String tab=tabNames[i];Button b=btn(tabIcons[i]+"\n"+tab,false);b.setTextSize(9);b.setMinHeight(0);b.setPadding(dp(1),dp(2),dp(1),dp(2));
+            LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,0,1);np.setMargins(0,dp(2),0,dp(2));nav.addView(b,np);
+            b.setOnClickListener(v->{showDockTab(tab);for(int j=0;j<nav.getChildCount();j++){Button x=(Button)nav.getChildAt(j);x.setBackground(bg(x==b?Color.rgb(25,105,151):PANEL,8));}});
+        }
+        workspace.addView(drawer,new FrameLayout.LayoutParams(-2,-1,Gravity.LEFT|Gravity.TOP));drawer.setVisibility(View.GONE);
+        menu.setOnClickListener(v->{drawer.setVisibility(drawer.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);if(drawer.getVisibility()==View.VISIBLE)showDockTab(activeDock);});
+        root.addView(workspace,new LinearLayout.LayoutParams(-1,0,1));
+
+        toolOptionsPanel=new LinearLayout(this);toolOptionsPanel.setOrientation(LinearLayout.VERTICAL);toolOptionsPanel.setPadding(dp(8),dp(4),dp(8),dp(4));toolOptionsPanel.setBackground(bg(PANEL,10));
+        TextView optionsTitle=label("TOOL OPTIONS  •  Brush",10,ACCENT);optionsTitle.setTypeface(null,1);toolOptionsPanel.addView(optionsTitle,new LinearLayout.LayoutParams(-1,dp(18)));workspaceToolName=optionsTitle;
         addBrushOption(toolOptionsPanel,"Brush size",1,240,(int)brushSize,v->brushSize=v);
         addBrushOption(toolOptionsPanel,"Opacity",1,100,Math.round(brushOpacity*100),v->brushOpacity=v/100f);
         addBrushOption(toolOptionsPanel,"Hardness",1,100,Math.round(brushHardness),v->brushHardness=v);
-        TextView optionsTitle=label("TOOL OPTIONS  •  Brush",10,ACCENT);toolOptionsPanel.addView(optionsTitle,new LinearLayout.LayoutParams(-1,dp(18)));workspaceToolName=optionsTitle;
-        root.addView(toolOptionsPanel,new LinearLayout.LayoutParams(-1,dp(122)));
-        HorizontalScrollView tabs=new HorizontalScrollView(this);tabs.setHorizontalScrollBarEnabled(false);LinearLayout tabRow=row();String[] tabNames={"Tools","Select","Layers","Brushes","Color","Transform","Workspace"};
-        for(String tab:tabNames){Button b=btn(tab,tab.equals(activeDock));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(40),1);bp.setMargins(dp(2),dp(3),dp(2),dp(3));tabRow.addView(b,bp);b.setOnClickListener(v->{showDockTab(tab);for(int i=0;i<tabRow.getChildCount();i++){View child=tabRow.getChildAt(i);if(child instanceof Button)((Button)child).setBackground(bg(((Button)child).getText().toString().equals(tab)?Color.rgb(25,105,151):PANEL2,10));}});}
-        tabs.addView(tabRow);root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(46)));
-        dockPanel=new LinearLayout(this);dockPanel.setOrientation(1);dockPanel.setPadding(dp(4),dp(2),dp(4),dp(2));dockPanel.setBackground(bg(PANEL,12));root.addView(dockPanel,new LinearLayout.LayoutParams(-1,dp(154)));
-        layersPanel=new LinearLayout(this);layersPanel.setOrientation(1);
-        status=label("Ready",10,MUTED);root.addView(status,new LinearLayout.LayoutParams(-1,dp(22)));
+        root.addView(toolOptionsPanel,new LinearLayout.LayoutParams(-1,dp(112)));
+        status=label("Ready  •  ☰ Toolbox",10,MUTED);root.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
+        layersPanel=new LinearLayout(this);
         setContentView(root);showDockTab("Tools");refresh();
     }
     private void addBrushOption(LinearLayout parent,String title,int min,int max,int initial,java.util.function.IntConsumer changed){
