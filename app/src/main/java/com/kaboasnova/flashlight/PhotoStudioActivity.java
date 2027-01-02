@@ -215,8 +215,7 @@ public class PhotoStudioActivity extends Activity {
             Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);paint.setColor(brushColor);paint.setTextSize(10+size.getProgress());paint.setTypeface(Typeface.create(names[family.getSelectedItemPosition()],fontStyle));
             int a=alignment.getSelectedItemPosition();paint.setTextAlign(a==1?Paint.Align.CENTER:a==2?Paint.Align.RIGHT:Paint.Align.LEFT);
             float px=base.getWidth()*(a==1?.5f:a==2?.92f:(8+xPos.getProgress())/100f);float baseline=base.getHeight()*(5+yPos.getProgress())/100f;float lineHeight=paint.getTextSize()*1.2f;
-            for(String line:value.split("\
-",-1)){if(outline.isChecked()){Paint stroke=new Paint(paint);stroke.setColor(Color.BLACK);stroke.setStyle(Paint.Style.STROKE);stroke.setStrokeJoin(Paint.Join.ROUND);stroke.setStrokeWidth(Math.max(2,paint.getTextSize()*.07f));canvas.drawText(line,px,baseline,stroke);}canvas.drawText(line,px,baseline,paint);baseline+=lineHeight;}
+            for(String line:value.split("\\n",-1)){if(outline.isChecked()){Paint stroke=new Paint(paint);stroke.setColor(Color.BLACK);stroke.setStyle(Paint.Style.STROKE);stroke.setStrokeJoin(Paint.Join.ROUND);stroke.setStrokeWidth(Math.max(2,paint.getTextSize()*.07f));canvas.drawText(line,px,baseline,stroke);}canvas.drawText(line,px,baseline,paint);baseline+=lineHeight;}
             checkpoint();layers.add(new Layer("Text • "+value.substring(0,Math.min(16,value.length())),bitmap));selected=layers.size()-1;saveProject();refresh();status.setText("Typography layer created");
         }).setNegativeButton("Cancel",null).show();
     }
