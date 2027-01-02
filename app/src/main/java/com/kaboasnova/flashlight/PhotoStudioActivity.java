@@ -319,12 +319,42 @@ public class PhotoStudioActivity extends Activity {
         TextView note=label("Cloud generation runs in Firefly. This editor does not upload your image or claim an AI connection; export your image, edit it in Firefly, then import the result as a layer.",10,MUTED);
         note.setPadding(dp(5),dp(3),dp(5),dp(8));
         rightDockContent.addView(note,new LinearLayout.LayoutParams(-1,-2));
-        addDockRows(rightDockContent,new String[][]{{"Open Adobe Firefly"},{"Smart Enhance"},{"Standard Upscale"}},new Runnable[]{this::openFirefly,this::smartEnhance,this::standardUpscaleDialog});
+        addDockRows(rightDockContent,new String[][]{{"Prepare & Share Composite"},{"Open Adobe Firefly"},{"Import AI Result as Layer"},{"Smart Enhance"},{"Standard Upscale"}},new Runnable[]{this::shareCompositeForAi,this::openFirefly,this::pickLayer,this::smartEnhance,this::standardUpscaleDialog});
         TextView cloud=label("FIRE FLY TOOLS",10,ACCENT);cloud.setPadding(dp(2),dp(10),0,dp(4));rightDockContent.addView(cloud);
         String[] features={"Generative Fill • add or replace content","Generative Remove • remove objects","Generative Expand • extend the frame","Background Remove • subject-aware cutout","Prompt-based edits and variations"};
         for(String feature:features){TextView item=label("•  "+feature,10,WHITE);item.setPadding(dp(5),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,-2));}
         TextView limitation=label("These cloud features require Adobe Firefly and an eligible Adobe account. They are not yet native tools inside Kaboas Nova.",9,MUTED);
         limitation.setPadding(dp(5),dp(8),dp(5),dp(5));rightDockContent.addView(limitation);
+    }
+
+    private void shareCompositeForAi(){
+        if(layers.isEmpty()){toast("Open an image first.");return;}
+        toast("Preparing merged image for sharing…");
+        new Thread(()->{
+            Bitmap merged=null;
+            try{
+                merged=composite();
+                if(merged==null)throw new Exception("Nothing to export");
+                File folder=new File(getCacheDir(),"ai-handoff");
+                if(!folder.exists()&&!folder.mkdirs())throw new Exception("Could not create temporary export folder");
+                File target=new File(folder,"KaboasNova-AI-Input.png");
+                try(FileOutputStream out=new FileOutputStream(target)){
+                    if(!merged.compress(Bitmap.CompressFormat.PNG,100,out))throw new Exception("PNG encoding failed");
+                    out.flush();
+                }
+                Uri contentUri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".fileprovider",target);
+                runOnUiThread(()->{
+                    Intent send=new Intent(Intent.ACTION_SEND);
+                    send.setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM,contentUri);
+                    send.putExtra(Intent.EXTRA_SUBJECT,"Image for AI editing");
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try{startActivity(Intent.createChooser(send,"Send composite to an AI editor"));}
+                    catch(Exception e){toast("No compatible sharing app is available.");}
+                });
+            }catch(Exception e){runOnUiThread(()->toast("Could not prepare image: "+e.getMessage()));}
+            finally{if(merged!=null&&!merged.isRecycled())merged.recycle();}
+        }).start();
     }
 
     private void openFirefly(){
