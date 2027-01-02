@@ -140,7 +140,7 @@ public class PhotoStudioActivity extends Activity {
         else if("Transform".equals(tab))addGridRows(content,new String[][]{{"Free Transform",},{"Perspective",},{"Skew",},{"Warp",},{"Rotate",},{"Rotate −90",},{"Rotate 180",},{"Flip H",},{"Flip V",},{"Scale −",},{"Scale +",},{"Fit",},{"Move layer up",},{"Move layer down",},{"Move layer top",},{"Reset transform",}},new Runnable[]{this::freeTransformDialog,()->transformModeDialog(1),()->transformModeDialog(2),()->transformModeDialog(3),this::rotateLayer,this::rotateLayerLeft,this::rotateLayer180,()->flipLayer(true,false),()->flipLayer(false,true),()->scaleLayer(.9f),()->scaleLayer(1.1f),this::fitLayer,()->moveLayerTop(),()->{if(valid())moveLayerDown(selected);},this::moveLayerTop,this::fitLayer});
         else if("Workspace".equals(tab))addGridRows(content,new String[][]{{"Guides",},{"Rulers",},{"Grid",},{"Snap",},{"Advanced Picker",},{"Gradient Mask",},{"Mask Feather",},{"Add mask",},{"Edit mask",},{"Invert mask",},{"Apply mask",},{"Remove mask",},{"Group Layers",},{"Ungroup",},{"Group Toggle",},{"Layer effects",},{"Layer properties",},{"Blend mode",},{"Duplicate",},{"Merge down",},{"Rename",}},new Runnable[]{this::guidesDialog,()->{showRulers=!showRulers;saveProject();canvasView.invalidate();},()->{showGrid=!showGrid;saveProject();canvasView.invalidate();},()->{snapEnabled=!snapEnabled;saveProject();status.setText("Snap "+(snapEnabled?"enabled":"disabled"));},this::advancedColorPicker,this::gradientMaskDialog,this::maskFeatherDialog,this::addMask,this::toggleMaskEdit,this::invertMask,this::applyMask,this::removeMask,this::groupSelectedLayers,this::ungroupSelectedLayer,this::toggleSelectedGroup,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::duplicateLayer,this::mergeDown,this::renameLayer});
     }
-    private LinearLayout leftToolbox, rightDock, rightDockContent, menuStrip, topBar;
+    private LinearLayout leftToolbox, rightDock, rightDockContent, menuStrip, topBar;\n    private FrameLayout toolboxSlot;\n    private TextView toolboxRevealHandle;\n    private boolean toolboxVisible=true,toolboxAnimating=false;
     private FrameLayout mainWorkspace;
     private View leftDockTabs;
     private boolean theaterMode=false;
@@ -155,7 +155,7 @@ public class PhotoStudioActivity extends Activity {
         topBar=row();LinearLayout header=topBar;header.setGravity(Gravity.CENTER_VERTICAL);
         Button back=btn("‹",false);back.setTextSize(24);header.addView(back,new LinearLayout.LayoutParams(dp(38),dp(42)));back.setOnClickListener(v->finish());
         TextView title=label("KABOAS NOVA  /  PHOTO STUDIO",12,WHITE);title.setTypeface(null,1);header.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
-        Button undoBtn=btn("↶",false);header.addView(undoBtn,new LinearLayout.LayoutParams(dp(38),dp(38)));undoBtn.setOnClickListener(v->undo());
+        Button toolboxBtn=btn("Toolbox",false);toolboxBtn.setTextSize(10);header.addView(toolboxBtn,new LinearLayout.LayoutParams(dp(76),dp(38)));toolboxBtn.setOnClickListener(v->toggleToolbox());\n        Button undoBtn=btn("↶",false);header.addView(undoBtn,new LinearLayout.LayoutParams(dp(38),dp(38)));undoBtn.setOnClickListener(v->undo());
         Button redoBtn=btn("↷",false);header.addView(redoBtn,new LinearLayout.LayoutParams(dp(38),dp(38)));redoBtn.setOnClickListener(v->redo());
         Button export=btn("Export",true);header.addView(export,new LinearLayout.LayoutParams(dp(66),dp(38)));export.setOnClickListener(v->exportDialog());
         root.addView(header,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -178,7 +178,7 @@ public class PhotoStudioActivity extends Activity {
             ()->setTool(false),this::activatePencil,()->setTool(true),()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3),this::toggleClone,this::addText,this::toggleGradient,()->setShapeTool(4),this::activateEyedropper,this::chooseColor,this::fitLayer,this::rotateLayer,this::freeTransformDialog,()->transformModeDialog(1),()->transformModeDialog(2),()->flipLayer(true,false),()->flipLayer(false,true)
         });
         leftToolbox.addView(toolScroll,new LinearLayout.LayoutParams(-1,0,1));
-        workRow.addView(leftToolbox,new LinearLayout.LayoutParams(dp(112),-1));
+        toolboxSlot=new FrameLayout(this);toolboxSlot.addView(leftToolbox,new FrameLayout.LayoutParams(-1,-1));\n        workRow.addView(toolboxSlot,new LinearLayout.LayoutParams(dp(112),-1));
 
         canvasFrame=new FrameLayout(this);canvasFrame.setBackgroundColor(Color.rgb(35,42,55));canvasView=new EditorCanvas(this);
         canvasFrame.addView(canvasView,new FrameLayout.LayoutParams(-1,-1));
@@ -194,7 +194,7 @@ public class PhotoStudioActivity extends Activity {
         dockScroll.addView(rightDockContent);rightDock.addView(dockScroll,new LinearLayout.LayoutParams(-1,0,1));
         workRow.addView(rightDock,new LinearLayout.LayoutParams(dp(204),-1));
         mainWorkspace.addView(workRow,new FrameLayout.LayoutParams(-1,-1));
-        theaterExitButton=label("✕  Exit Theater",11,WHITE);theaterExitButton.setPadding(dp(10),dp(7),dp(10),dp(7));theaterExitButton.setBackground(bg(PANEL,10));theaterExitButton.setVisibility(View.GONE);theaterExitButton.setOnClickListener(v->toggleTheater());
+        toolboxRevealHandle=label("›",22,WHITE);toolboxRevealHandle.setGravity(Gravity.CENTER);toolboxRevealHandle.setBackground(bg(Color.rgb(35,75,105),7));toolboxRevealHandle.setVisibility(View.GONE);toolboxRevealHandle.setOnClickListener(v->toggleToolbox());\n        FrameLayout.LayoutParams revealParams=new FrameLayout.LayoutParams(dp(26),dp(58),Gravity.LEFT|Gravity.CENTER_VERTICAL);mainWorkspace.addView(toolboxRevealHandle,revealParams);\n        theaterExitButton=label("✕  Exit Theater",11,WHITE);theaterExitButton.setPadding(dp(10),dp(7),dp(10),dp(7));theaterExitButton.setBackground(bg(PANEL,10));theaterExitButton.setVisibility(View.GONE);theaterExitButton.setOnClickListener(v->toggleTheater());
         FrameLayout.LayoutParams theaterExitParams=new FrameLayout.LayoutParams(-2,dp(38),Gravity.TOP|Gravity.RIGHT);theaterExitParams.setMargins(0,dp(8),dp(8),0);mainWorkspace.addView(theaterExitButton,theaterExitParams);
         root.addView(mainWorkspace,new LinearLayout.LayoutParams(-1,0,1));
 
@@ -235,7 +235,7 @@ public class PhotoStudioActivity extends Activity {
                 break;
             case "View":
                 items=new String[]{"Show / Hide Toolbox","Show / Hide Docks","Show / Hide Tool Options","Show / Hide Status Bar","Show / Hide Image Info","Theater Mode","Zoom In","Zoom Out","Fit Canvas","Rulers","Grid","Guides…","Snap to Guides"};
-                actions=new Runnable[]{()->leftToolbox.setVisibility(leftToolbox.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->rightDock.setVisibility(rightDock.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->toolOptionsPanel.setVisibility(toolOptionsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->status.setVisibility(status.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->dimensions.setVisibility(dimensions.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),this::toggleTheater,()->changeCanvasZoom(1.2f),()->changeCanvasZoom(1f/1.2f),this::fitCanvasView,()->{showRulers=!showRulers;saveEditorPreferences();canvasView.invalidate();},()->{showGrid=!showGrid;saveEditorPreferences();canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;saveEditorPreferences();status.setText("Snap "+(snapEnabled?"enabled":"disabled"));}};
+                actions=new Runnable[]{()->this::toggleToolbox,()->rightDock.setVisibility(rightDock.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->toolOptionsPanel.setVisibility(toolOptionsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->status.setVisibility(status.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->dimensions.setVisibility(dimensions.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),this::toggleTheater,()->changeCanvasZoom(1.2f),()->changeCanvasZoom(1f/1.2f),this::fitCanvasView,()->{showRulers=!showRulers;saveEditorPreferences();canvasView.invalidate();},()->{showGrid=!showGrid;saveEditorPreferences();canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;saveEditorPreferences();status.setText("Snap "+(snapEnabled?"enabled":"disabled"));}};
                 break;
             case "Image":
                 items=new String[]{"Fit Canvas","Rotate 90° Counter-clockwise","Rotate 180°","Flip Horizontal","Flip Vertical","Image Properties","Duplicate Image"};
@@ -424,10 +424,28 @@ public class PhotoStudioActivity extends Activity {
 
     private void changeCanvasZoom(float factor){canvasZoom=Math.max(.15f,Math.min(8f,canvasZoom*factor));if(canvasView!=null)canvasView.invalidate();if(status!=null)status.setText("Canvas zoom • "+Math.round(canvasZoom*100)+"%");}
     private void fitCanvasView(){canvasZoom=1f;if(canvasView!=null)canvasView.invalidate();if(status!=null)status.setText("Canvas fitted to workspace");}
-    private void resetWorkspace(){leftToolbox.setVisibility(View.VISIBLE);rightDock.setVisibility(View.VISIBLE);toolOptionsPanel.setVisibility(View.VISIBLE);status.setVisibility(View.VISIBLE);dimensions.setVisibility(View.VISIBLE);topBar.setVisibility(View.VISIBLE);menuStrip.setVisibility(View.VISIBLE);fitCanvasView();showRightDock("Advanced");showToolOptions("Brush");}
+    private void resetWorkspace(){if(!toolboxVisible)toggleToolbox();rightDock.setVisibility(View.VISIBLE);toolOptionsPanel.setVisibility(View.VISIBLE);status.setVisibility(View.VISIBLE);dimensions.setVisibility(View.VISIBLE);topBar.setVisibility(View.VISIBLE);menuStrip.setVisibility(View.VISIBLE);fitCanvasView();showRightDock("Advanced");showToolOptions("Brush");}
     private void showImageProperties(){if(layers.isEmpty()){toast("Open an image first.");return;}Bitmap b=layers.get(0).bitmap;new AlertDialog.Builder(this).setTitle("Image Properties").setMessage("Canvas: "+b.getWidth()+" × "+b.getHeight()+" px\\nLayers: "+layers.size()+"\\nProject: "+projectName).setPositiveButton("OK",null).show();}
     private void showHelpDialog(){new AlertDialog.Builder(this).setTitle("Photo Studio Help").setMessage("Use the menu bar for file, edit, selection, view, image, layer, color, tool and filter commands. The Toolbox selects tools; Tool Options exposes their settings; docks manage project, layers, brushes and history.").setPositiveButton("OK",null).show();}
     private void showToolGuide(){String guide="Move: drag the selected layer.\\nBrush / Pencil / Eraser: paint on the selected unlocked layer.\\nSelection tools: create a region, then refine, fill, clear or crop.\\nClone: tap a source point, then paint.\\nGradient: drag across the canvas.\\nTransform: use handles or transform dialogs.\\nText: add a live editable text layer.";new AlertDialog.Builder(this).setTitle("Tool Guide").setMessage(guide).setPositiveButton("OK",null).show();}
+    private void toggleToolbox(){
+        if(toolboxAnimating||toolboxSlot==null)return;
+        final int width=dp(112);
+        if(toolboxVisible){
+            toolboxVisible=false;toolboxAnimating=true;
+            leftToolbox.animate().translationX(-width).setDuration(190).withEndAction(()->{
+                LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)toolboxSlot.getLayoutParams();lp.width=0;toolboxSlot.setLayoutParams(lp);leftToolbox.setTranslationX(0);
+                toolboxRevealHandle.setVisibility(View.VISIBLE);toolboxRevealHandle.setText("›");toolboxAnimating=false;
+            }).start();
+        }else{
+            toolboxVisible=true;toolboxAnimating=true;
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)toolboxSlot.getLayoutParams();lp.width=width;toolboxSlot.setLayoutParams(lp);
+            toolboxRevealHandle.setVisibility(View.GONE);leftToolbox.setTranslationX(-width);
+            leftToolbox.animate().translationX(0).setDuration(190).withEndAction(()->toolboxAnimating=false).start();
+        }
+        status.setText(toolboxVisible?"Toolbox expanded":"Toolbox collapsed • tap › to reopen");
+    }
+
     private void toggleTheater(){
         theaterMode=!theaterMode;
         int visibility=theaterMode?View.GONE:View.VISIBLE;
