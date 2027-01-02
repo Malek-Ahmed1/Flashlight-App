@@ -51,3 +51,5 @@ jobs:
 # Validate latest advanced Photo Studio changes.
 
 # Build after compiler fixes.
+
+# Build validation for the completed Photo Studio pro workspace.
