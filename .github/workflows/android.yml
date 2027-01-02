@@ -1,5 +1,5 @@
 name: Android Test APK
-# Final build validation for the latest Photo Studio workspace
+# Re-run final build validation for the latest Photo Studio workspace
 
 on:
   push:
