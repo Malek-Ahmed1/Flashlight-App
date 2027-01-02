@@ -202,7 +202,7 @@ public class PhotoStudioActivity extends Activity {
             case "Select": items=new String[]{"Select All","Invert Selection","Feather / Grow / Shrink","None"};actions=new Runnable[]{this::selectAll,this::invertSelection,this::selectionRefineDialog,this::clearSelection};break;
             case "View": items=new String[]{"Show / Hide Toolbox","Show / Hide Docks","Theater Mode","Rulers","Grid","Guides","Snap"};actions=new Runnable[]{()->leftToolbox.setVisibility(leftToolbox.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),()->rightDock.setVisibility(rightDock.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE),this::toggleTheater,()->{showRulers=!showRulers;canvasView.invalidate();},()->{showGrid=!showGrid;canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}};break;
             case "Image": items=new String[]{"Rotate 90°","Rotate 180°","Flip Horizontal","Flip Vertical","Fit Image"};actions=new Runnable[]{this::rotateLayerLeft,this::rotateLayer180,()->flipLayer(true,false),()->flipLayer(false,true),this::fitLayer};break;
-            case "Layer": items=new String[]{"New Layer","Duplicate","Delete","Merge Down","Layer Properties","Blend Mode","Add Mask"};actions=new Runnable[]{this::newPaintLayer,this::duplicateLayer,()->{if(valid())deleteLayer(selected);},this::mergeDown,this::layerProperties,this::chooseBlend,this::addMask};break;
+            case "Layer": items=new String[]{"New Layer","Duplicate","Delete","Merge Down","Layer Properties","Blend Mode","Add Mask"};actions=new Runnable[]{this::newPaintLayer,this::duplicateLayer,()->{deleteSelectedLayer();},this::mergeDown,this::layerProperties,this::chooseBlend,this::addMask};break;
             case "Colors": items=new String[]{"Adjustments","Levels","Curves","HSL","Color Balance","Color Grading","Auto Contrast","Grayscale","Invert"};actions=new Runnable[]{this::adjustmentsDialog,this::levelsDialog,this::curvesDialog,()->colorTransformDialog(0),()->colorTransformDialog(1),this::colorGradingDialog,this::autoContrast,()->filter(0),()->filter(1)};break;
             case "Tools": items=new String[]{"Tool Options","Brush Presets","Brush Settings","Advanced Picker"};actions=new Runnable[]{()->showRightDock("Advanced"),this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker};break;
             case "Filters": items=new String[]{"Gaussian Blur","Sharpen","Edge Detect","Threshold","Posterize"};actions=new Runnable[]{()->filter(2),()->convolution(false),()->convolution(true),this::thresholdDialog,this::posterizeDialog};break;
@@ -445,6 +445,16 @@ public class PhotoStudioActivity extends Activity {
         else if(req==SAVE_IMAGE)writeExport(u);
     }
     private void clearLayers(){for(Layer l:layers){if(l.bitmap!=null&&!l.bitmap.isRecycled())l.bitmap.recycle();if(l.mask!=null&&!l.mask.isRecycled())l.mask.recycle();}layers.clear();undo.clear();redo.clear();editMask=false;selection=null;selectionPath=null;polygonPoints.clear();polygonSelectionMode=false;selectionMode=false;ellipseSelection=false;}
+    private void deleteSelectedLayer(){
+        if(!valid())return;
+        if(layers.size()==1){toast("The base layer cannot be deleted. Add another layer first.");return;}
+        checkpoint();
+        Layer removed=layers.remove(selected);
+        if(removed.bitmap!=null&&!removed.bitmap.isRecycled())removed.bitmap.recycle();
+        if(removed.mask!=null&&!removed.mask.isRecycled())removed.mask.recycle();
+        selected=Math.max(0,Math.min(selected,layers.size()-1));
+        saveProject();refresh();status.setText("Layer deleted");
+    }
     private void newPaintLayer(){if(layers.isEmpty()){toast("Open an image first.");return;}Bitmap b=Bitmap.createBitmap(layers.get(0).bitmap.getWidth(),layers.get(0).bitmap.getHeight(),Bitmap.Config.ARGB_8888);checkpoint();layers.add(new Layer("Paint layer "+(layers.size()),b));selected=layers.size()-1;saveProject();refresh();}
     private void addText(){
         if(layers.isEmpty()){toast("Open an image first.");return;}
