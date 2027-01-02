@@ -186,7 +186,7 @@ public class PhotoStudioActivity extends Activity {
 
         rightDock=new LinearLayout(this);rightDock.setOrientation(1);rightDock.setPadding(dp(3),dp(4),dp(3),dp(3));rightDock.setBackground(bg(PANEL,10));
         LinearLayout dockTabs=row();dockTabs.setGravity(Gravity.CENTER_VERTICAL);
-        String[] dockNames={"Advanced","Project Box","Layers","Brushes","History","Display"};
+        String[] dockNames={"Advanced","AI Lab","Project Box","Layers","Brushes","History","Display"};
         for(String tab:dockNames){Button b=btn(tab,false);b.setTextSize(9);b.setMinHeight(dp(34));b.setPadding(dp(4),0,dp(4),0);dockTabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->showRightDock(tab));}
         rightDock.addView(dockTabs,new LinearLayout.LayoutParams(-1,dp(36)));
         ScrollView dockScroll=new ScrollView(this);dockScroll.setFillViewport(false);
@@ -313,6 +313,76 @@ public class PhotoStudioActivity extends Activity {
         }
     }
 
+    private void addAiLabPanel(){
+        TextView intro=label("GENERATIVE WORKFLOW  •  ADOBE FIREFLY",10,ACCENT);
+        rightDockContent.addView(intro,new LinearLayout.LayoutParams(-1,dp(24)));
+        TextView note=label("Cloud generation runs in Firefly. This editor does not upload your image or claim an AI connection; export your image, edit it in Firefly, then import the result as a layer.",10,MUTED);
+        note.setPadding(dp(5),dp(3),dp(5),dp(8));
+        rightDockContent.addView(note,new LinearLayout.LayoutParams(-1,-2));
+        addDockRows(rightDockContent,new String[][]{{"Open Adobe Firefly"},{"Smart Enhance"},{"Standard Upscale"}},new Runnable[]{this::openFirefly,this::smartEnhance,this::standardUpscaleDialog});
+        TextView cloud=label("FIRE FLY TOOLS",10,ACCENT);cloud.setPadding(dp(2),dp(10),0,dp(4));rightDockContent.addView(cloud);
+        String[] features={"Generative Fill • add or replace content","Generative Remove • remove objects","Generative Expand • extend the frame","Background Remove • subject-aware cutout","Prompt-based edits and variations"};
+        for(String feature:features){TextView item=label("•  "+feature,10,WHITE);item.setPadding(dp(5),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,-2));}
+        TextView limitation=label("These cloud features require Adobe Firefly and an eligible Adobe account. They are not yet native tools inside Kaboas Nova.",9,MUTED);
+        limitation.setPadding(dp(5),dp(8),dp(5),dp(5));rightDockContent.addView(limitation);
+    }
+
+    private void openFirefly(){
+        try{
+            Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://firefly.adobe.com/"));
+            startActivity(intent);
+        }catch(Exception e){toast("Could not open Adobe Firefly in a browser.");}
+    }
+
+    // Local enhancement: percentile-based tonal normalization with restrained vibrance.
+    private void smartEnhance(){
+        if(!valid()){toast("Open an image first.");return;}
+        Layer layer=layers.get(selected);
+        if(layer.locked){toast("Unlock this layer first.");return;}
+        if(layer.editableText!=null){toast("Select a raster layer to enhance.");return;}
+        int w=layer.bitmap.getWidth(),h=layer.bitmap.getHeight(),count=w*h;
+        if((long)count>12000000L){toast("Smart Enhance is limited to 12 megapixels on this device.");return;}
+        int[] px=new int[count];layer.bitmap.getPixels(px,0,w,0,0,w,h);
+        int[] hist=new int[256];int opaque=0;
+        for(int c:px){if(Color.alpha(c)<8)continue;int y=(int)(.299f*Color.red(c)+.587f*Color.green(c)+.114f*Color.blue(c));hist[y]++;opaque++;}
+        if(opaque<2){toast("Not enough visible image pixels.");return;}
+        int lowTarget=Math.max(0,(int)(opaque*.01f)),highTarget=Math.max(lowTarget+1,(int)(opaque*.99f));
+        int cumulative=0,lo=0,hi=255;
+        for(int i=0;i<256;i++){cumulative+=hist[i];if(cumulative>=lowTarget){lo=i;break;}}
+        cumulative=0;for(int i=0;i<256;i++){cumulative+=hist[i];if(cumulative>=highTarget){hi=i;break;}}
+        if(hi<=lo+4){lo=Math.max(0,lo-8);hi=Math.min(255,hi+8);}
+        checkpoint();
+        float gain=255f/Math.max(1,hi-lo);
+        for(int i=0;i<count;i++){
+            int c=px[i],a=Color.alpha(c);if(a<8)continue;
+            float r=clamp(Math.round((Color.red(c)-lo)*gain));
+            float g=clamp(Math.round((Color.green(c)-lo)*gain));
+            float b=clamp(Math.round((Color.blue(c)-lo)*gain));
+            float gray=.299f*r+.587f*g+.114f*b;
+            float saturation=1.08f;
+            r=gray+(r-gray)*saturation;g=gray+(g-gray)*saturation;b=gray+(b-gray)*saturation;
+            px[i]=Color.argb(a,clamp(Math.round(r)),clamp(Math.round(g)),clamp(Math.round(b)));
+        }
+        Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);out.setPixels(px,0,w,0,0,w,h);
+        layer.bitmap.recycle();layer.bitmap=out;saveProject();refresh();
+        status.setText("Smart Enhance applied • local tonal and vibrance correction");
+    }
+
+    private void standardUpscaleDialog(){
+        if(!valid()){toast("Open an image first.");return;}
+        Layer layer=layers.get(selected);
+        if(layer.locked){toast("Unlock this layer first.");return;}
+        if(layer.editableText!=null){toast("Select a raster layer to resize.");return;}
+        String[] choices={"150%  •  standard interpolation","200%  •  standard interpolation"};
+        new AlertDialog.Builder(this).setTitle("Upscale layer").setItems(choices,(d,which)->{
+            float factor=which==0?1.5f:2f;int w=Math.round(layer.bitmap.getWidth()*factor),h=Math.round(layer.bitmap.getHeight()*factor);
+            if((long)w*h>12000000L){toast("The result would exceed the 12-megapixel safety limit.");return;}
+            checkpoint();Bitmap enlarged=Bitmap.createScaledBitmap(layer.bitmap,w,h,true);
+            if(enlarged!=layer.bitmap)layer.bitmap.recycle();layer.bitmap=enlarged;
+            saveProject();refresh();status.setText("Layer upscaled with standard interpolation • not AI super-resolution");
+        }).show();
+    }
+
     private void showRightDock(String tab){
         activeRightDock=tab;rightDockContent.removeAllViews();
         TextView heading=label(tab.toUpperCase(Locale.US)+"  •  DOCK",10,ACCENT);heading.setTypeface(null,1);rightDockContent.addView(heading,new LinearLayout.LayoutParams(-1,dp(23)));
@@ -321,6 +391,8 @@ public class PhotoStudioActivity extends Activity {
         }
         if("Advanced".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Tool Options"},{"Brush Presets"},{"Brush Settings"},{"Advanced Picker"},{"Color"},{"Layer Effects"},{"Layer Properties"},{"Blend Mode"},{"Guides"},{"Grid"},{"Snap"}},new Runnable[]{()->{workspaceToolName.setText("TOOL OPTIONS  •  selected tool");},this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker,this::chooseColor,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::guidesDialog,()->{showGrid=!showGrid;canvasView.invalidate();},()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}});
+        }else if("AI Lab".equals(tab)){
+            addAiLabPanel();
         }else if("Project Box".equals(tab)){
             TextView info=label("PROJECT BROWSER",10,WHITE);rightDockContent.addView(info);
             TextView name=label("Name: "+projectName,11,ACCENT);rightDockContent.addView(name);
