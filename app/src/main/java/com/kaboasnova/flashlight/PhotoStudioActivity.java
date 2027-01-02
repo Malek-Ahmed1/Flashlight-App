@@ -63,7 +63,29 @@ public class PhotoStudioActivity extends Activity {
     private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
     private Button btn(String s,boolean primary){Button b=new Button(this);b.setText(s);b.setTextSize(12);b.setAllCaps(false);b.setTextColor(WHITE);b.setPadding(dp(8),dp(4),dp(8),dp(4));b.setMinHeight(dp(44));b.setBackground(bg(primary?Color.rgb(25,105,151):PANEL2,12));return b;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-    private void addAction(LinearLayout parent,String title,Runnable r){Button b=btn(title,false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(b,p);b.setOnClickListener(v->r.run());}
+    private String toolIcon(String title){
+        String t=title.toLowerCase(Locale.US);
+        if(t.contains("open image"))return "▣";if(t.contains("image layer"))return "▧";if(t.equals("text"))return "T";if(t.contains("new layer"))return "▤";
+        if(t.equals("brush"))return "✎";if(t.equals("eraser"))return "▱";if(t.contains("select"))return "⌗";if(t.contains("crop"))return "⌑";
+        if(t.contains("clone"))return "◎";if(t.contains("gradient"))return "◩";if(t.contains("eyedropper"))return "♢";
+        if(t.contains("color"))return "◉";if(t.contains("size"))return "↕";if(t.equals("undo"))return "↶";if(t.equals("redo"))return "↷";
+        if(t.contains("move")||t.equals("→")||t.equals("↑")||t.equals("↓"))return "✥";if(t.contains("rotate"))return "⟳";if(t.equals("fit"))return "⛶";
+        if(t.contains("gray"))return "◐";if(t.contains("invert"))return "◑";if(t.contains("blur"))return "◌";if(t.contains("adjust"))return "☷";
+        if(t.contains("blend"))return "◒";if(t.contains("mask"))return "▨";if(t.contains("scale"))return "⤢";if(t.contains("duplicate"))return "▣";
+        if(t.contains("merge"))return "▥";if(t.contains("rename"))return "✎";if(t.contains("level"))return "▥";if(t.contains("curve"))return "⌁";
+        if(t.contains("threshold"))return "◧";if(t.contains("posterize"))return "▦";if(t.contains("sharpen"))return "✣";if(t.contains("edge"))return "⌘";
+        if(t.contains("export"))return "⇧";if(t.contains("add"))return "+";return "◇";
+    }
+    private void addAction(LinearLayout parent,String title,Runnable r){
+        LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
+        item.setPadding(dp(2),dp(3),dp(2),dp(2));item.setBackground(bg(PANEL2,10));item.setContentDescription(title);
+        TextView glyph=label(toolIcon(title),22,ACCENT);glyph.setGravity(Gravity.CENTER);glyph.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        item.addView(glyph,new LinearLayout.LayoutParams(-1,dp(25)));
+        TextView caption=label(title,9,WHITE);caption.setGravity(Gravity.CENTER);caption.setMaxLines(1);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        item.addView(caption,new LinearLayout.LayoutParams(-1,dp(17)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(item,p);
+        item.setOnClickListener(v->r.run());
+    }
     private void buildUi(){
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(10),dp(6),dp(10),dp(8));root.setBackgroundColor(BG);
         LinearLayout head=row(); Button back=btn("‹",false);back.setTextSize(25);head.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->finish());
