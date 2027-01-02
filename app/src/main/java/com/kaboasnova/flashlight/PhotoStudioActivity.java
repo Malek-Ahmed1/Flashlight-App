@@ -282,8 +282,8 @@ public class PhotoStudioActivity extends Activity {
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(13),0,dp(10),0);
             item.setMinHeight(dp(42));
-            item.setBackground(bg(PANEL,5));
-            entries.addView(item,new LinearLayout.LayoutParams(-1,dp(42)));
+            item.setBackgroundResource(android.R.drawable.list_selector_background);
+            entries.addView(item,new LinearLayout.LayoutParams(-1,dp(40)));
             item.setOnClickListener(v->{
                 if(activeMenuPopup!=null)activeMenuPopup.dismiss();
                 action.run();
@@ -296,7 +296,7 @@ public class PhotoStudioActivity extends Activity {
         activeMenuPopup.setElevation(dp(12));
         activeMenuPopup.setOnDismissListener(()->anchor.setBackground(bg(PANEL2,5)));
         anchor.setBackground(bg(Color.rgb(35,75,105),5));
-        activeMenuPopup.showAsDropDown(anchor,0,dp(2),Gravity.START);
+        int[] anchorPos=new int[2];anchor.getLocationOnScreen(anchorPos);\n        int gravity=anchorPos[0]+dp(252)>getResources().getDisplayMetrics().widthPixels?Gravity.END:Gravity.START;\n        activeMenuPopup.showAsDropDown(anchor,0,dp(2),gravity);
     }
 
     private void addDockRows(LinearLayout host,String[][] names,Runnable[] actions){
