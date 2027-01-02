@@ -108,7 +108,7 @@ public class PhotoStudioActivity extends Activity {
         LinearLayout r4=row();addAction(r4,"Add mask",this::addMask);addAction(r4,"Edit mask",this::toggleMaskEdit);addAction(r4,"Invert mask",this::invertMask);addAction(r4,"Apply mask",this::applyMask);addAction(r4,"Remove mask",this::removeMask);addAction(r4,"Scale −",()->scaleLayer(.9f));addAction(r4,"Scale +",()->scaleLayer(1.1f));addAction(r4,"Duplicate",this::duplicateLayer);addAction(r4,"Merge down",this::mergeDown);addAction(r4,"Rename",this::renameLayer);controls.addView(r4);
         LinearLayout r5=row();addAction(r5,"Levels",this::levelsDialog);addAction(r5,"Curves",this::curvesDialog);addAction(r5,"Threshold",this::thresholdDialog);addAction(r5,"Posterize",this::posterizeDialog);addAction(r5,"Sharpen",()->convolution(false));addAction(r5,"Edge detect",()->convolution(true));controls.addView(r5);
         LinearLayout r6=row();addAction(r6,"Flip H",()->flipLayer(true,false));addAction(r6,"Flip V",()->flipLayer(false,true));addAction(r6,"Rotate 180",this::rotateLayer180);addAction(r6,"Brush settings",this::brushSettingsDialog);controls.addView(r6);
-        LinearLayout r7=row();addAction(r7,"Photo filters",this::photoFiltersDialog);addAction(r7,"Layer properties",this::layerProperties);addAction(r7,"Move layer down",()->{if(valid())moveLayerDown(selected);});addAction(r7,"Reset transform",this::fitLayer);controls.addView(r7);
+        LinearLayout r7=row();addAction(r7,"Layer effects",this::layerEffectsDialog);addAction(r7,"Photo filters",this::photoFiltersDialog);addAction(r7,"Layer properties",this::layerProperties);addAction(r7,"Move layer down",()->{if(valid())moveLayerDown(selected);});addAction(r7,"Reset transform",this::fitLayer);controls.addView(r7);
         LinearLayout r8=row();addAction(r8,"Color grading",this::colorGradingDialog);addAction(r8,"Auto contrast",this::autoContrast);addAction(r8,"Auto levels",this::autoLevels);controls.addView(r8);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         TextView lh=label("LAYERS  •  select a layer to edit its properties",12,ACCENT);root.addView(lh,new LinearLayout.LayoutParams(-1,dp(30)));
@@ -386,6 +386,37 @@ public class PhotoStudioActivity extends Activity {
         }
         Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);result.setPixels(pixels,0,width,0,0,width,height);
         layer.bitmap.recycle();layer.bitmap=result;saveProject();refresh();status.setText("Auto levels applied • RGB channels normalized independently");
+    }
+    private void layerEffectsDialog(){
+        if(!valid())return;Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer before applying effects.");return;}
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(8),dp(16),dp(8));
+        String[] effectNames={"Drop Shadow","Outer Glow","Outline"};
+        Spinner effect=new Spinner(this);effect.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,effectNames));box.addView(label("Effect",12,MUTED));box.addView(effect);
+        String[] colors={"Black","White","Blue","Red","Gold"};
+        final int[] colorValues={Color.BLACK,Color.WHITE,Color.rgb(60,160,255),Color.rgb(245,70,75),Color.rgb(255,190,55)};
+        Spinner color=new Spinner(this);color.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,colors));box.addView(label("Effect color",12,MUTED));box.addView(color);
+        final SeekBar[] bars=new SeekBar[3];final TextView[] labels=new TextView[3];String[] names={"Blur / thickness","Offset X","Offset Y"};int[] max={48,80,80};int[] initial={12,6,8};
+        for(int i=0;i<3;i++){final int index=i;labels[i]=label(names[i]+": "+initial[i],12,WHITE);box.addView(labels[i]);bars[i]=new SeekBar(this);bars[i].setMax(max[i]);bars[i].setProgress(initial[i]);box.addView(bars[i]);bars[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean user){labels[index].setText(names[index]+": "+v);}});}
+        new AlertDialog.Builder(this).setTitle("Raster layer effects").setView(box).setPositiveButton("Apply",(d,w)->applyLayerEffect(effect.getSelectedItemPosition(),colorValues[color.getSelectedItemPosition()],bars[0].getProgress(),bars[1].getProgress()-40,bars[2].getProgress()-40)).setNegativeButton("Cancel",null).show();
+    }
+    private void applyLayerEffect(int type,int color,int radius,int offsetX,int offsetY){
+        if(!valid())return;Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer before applying effects.");return;}
+        int w=l.bitmap.getWidth(),h=l.bitmap.getHeight();if((long)w*h>12000000L){toast("Layer effects are limited to 12 megapixels.");return;}
+        Bitmap alpha=null,effect=null;
+        try{
+            alpha=l.bitmap.extractAlpha();effect=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas ec=new Canvas(effect);
+            Paint ep=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);ep.setColorFilter(new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN));
+            if(type==1)ep.setMaskFilter(new BlurMaskFilter(Math.max(1,radius),BlurMaskFilter.Blur.NORMAL));
+            else if(type==2)ep.setMaskFilter(new BlurMaskFilter(Math.max(1,radius),BlurMaskFilter.Blur.OUTER));
+            else ep.setMaskFilter(new BlurMaskFilter(Math.max(1,radius),BlurMaskFilter.Blur.NORMAL));
+            ec.drawBitmap(alpha,type==0?offsetX:0,type==0?offsetY:0,ep);
+            ep.setMaskFilter(null);ep.setColorFilter(null);
+            if(type==0){Paint original=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);ec.drawBitmap(l.bitmap,0,0,original);}
+            else {Paint original=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);ec.drawBitmap(l.bitmap,0,0,original);}
+            checkpoint();if(l.bitmap!=null&&!l.bitmap.isRecycled())l.bitmap.recycle();l.bitmap=effect;effect=null;
+            saveProject();refresh();status.setText(type==0?"Drop shadow rasterized into layer":type==1?"Outer glow rasterized into layer":"Outline rasterized into layer");
+        }catch(Exception e){toast("Could not apply layer effect: "+e.getMessage());}
+        finally{if(alpha!=null&&!alpha.isRecycled())alpha.recycle();if(effect!=null&&!effect.isRecycled())effect.recycle();}
     }
     private void renameLayer(){if(!valid())return;EditText e=new EditText(this);e.setText(layers.get(selected).name);new AlertDialog.Builder(this).setTitle("Rename layer").setView(e).setPositiveButton("Save",(d,w)->{String n=e.getText().toString().trim();if(!n.isEmpty()){layers.get(selected).name=n;saveProject();refresh();}}).setNegativeButton("Cancel",null).show();}
     private void scaleLayer(float factor){if(!valid())return;checkpoint();Layer l=layers.get(selected);l.scale=Math.max(.05f,Math.min(8f,l.scale*factor));saveProject();canvasView.invalidate();}
