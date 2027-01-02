@@ -264,7 +264,7 @@ public class ToolsActivity extends Activity {
         gap(12);
 
         addLabel("CREATIVE STUDIOS");
-        addToolRow("Photo Studio", "Edit images", () -> showImageEditor(),
+        addToolRow("Photo Studio", "Edit images", () -> startActivity(new Intent(this, PhotoStudioActivity.class)),
                 "Video Studio", "Multi-clip editing & export", () -> startActivity(new Intent(this, VideoStudioActivity.class)));
 
         addLabel("BOOKS & DOCUMENTS");
