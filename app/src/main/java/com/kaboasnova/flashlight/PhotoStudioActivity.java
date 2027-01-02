@@ -174,7 +174,7 @@ public class PhotoStudioActivity extends Activity {
 
         rightDock=new LinearLayout(this);rightDock.setOrientation(1);rightDock.setPadding(dp(3),dp(4),dp(3),dp(3));rightDock.setBackground(bg(PANEL,10));
         LinearLayout dockTabs=row();dockTabs.setGravity(Gravity.CENTER_VERTICAL);
-        String[] dockNames={"Advanced","Project","Layers","Brushes","History","Display"};
+        String[] dockNames={"Advanced","Project Box","Layers","Brushes","History","Display"};
         for(String tab:dockNames){Button b=btn(tab,false);b.setTextSize(9);b.setMinHeight(dp(34));b.setPadding(dp(4),0,dp(4),0);dockTabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->showRightDock(tab));}
         rightDock.addView(dockTabs,new LinearLayout.LayoutParams(-1,dp(36)));
         ScrollView dockScroll=new ScrollView(this);dockScroll.setFillViewport(false);
@@ -216,7 +216,7 @@ public class PhotoStudioActivity extends Activity {
             case "Colors": items=new String[]{"Adjustments","Levels","Curves","HSL","Color Balance","Color Grading","Auto Contrast","Grayscale","Invert"};actions=new Runnable[]{this::adjustmentsDialog,this::levelsDialog,this::curvesDialog,()->colorTransformDialog(0),()->colorTransformDialog(1),this::colorGradingDialog,this::autoContrast,()->filter(0),()->filter(1)};break;
             case "Tools": items=new String[]{"Tool Options","Brush Presets","Brush Settings","Advanced Picker"};actions=new Runnable[]{()->showRightDock("Advanced"),this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker};break;
             case "Filters": items=new String[]{"Gaussian Blur","Sharpen","Edge Detect","Threshold","Posterize"};actions=new Runnable[]{()->filter(2),()->convolution(false),()->convolution(true),this::thresholdDialog,this::posterizeDialog};break;
-            case "Windows": items=new String[]{"Project","Layers","Brushes","Undo History","Display","Theater Mode"};actions=new Runnable[]{()->showRightDock("Project"),()->showRightDock("Layers"),()->showRightDock("Brushes"),()->showRightDock("History"),()->showRightDock("Display"),this::toggleTheater};break;
+            case "Windows": items=new String[]{"Project Box","Layers","Brushes","Undo History","Display","Theater Mode"};actions=new Runnable[]{()->showRightDock("Project Box"),()->showRightDock("Layers"),()->showRightDock("Brushes"),()->showRightDock("History"),()->showRightDock("Display"),this::toggleTheater};break;
             default: items=new String[]{"Photo Studio Help","Keyboard & Tool Guide"};actions=new Runnable[]{()->toast("Photo Studio • layered raster editor"),()->showRightDock("Advanced")};
         }
         LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(8),dp(6),dp(8),dp(6));
@@ -247,9 +247,11 @@ public class PhotoStudioActivity extends Activity {
         }
         if("Advanced".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Tool Options"},{"Brush Presets"},{"Brush Settings"},{"Advanced Picker"},{"Color"},{"Layer Effects"},{"Layer Properties"},{"Blend Mode"},{"Guides"},{"Grid"},{"Snap"}},new Runnable[]{()->{workspaceToolName.setText("TOOL OPTIONS  •  selected tool");},this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker,this::chooseColor,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::guidesDialog,()->{showGrid=!showGrid;canvasView.invalidate();},()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}});
-        }else if("Project".equals(tab)){
-            TextView info=label("CURRENT PROJECT",10,WHITE);rightDockContent.addView(info);rightDockContent.addView(label("Kaboas Nova • Photo Studio",10,MUTED));
+        }else if("Project Box".equals(tab)){
+            TextView info=label("CURRENT PROJECT",10,WHITE);rightDockContent.addView(info);rightDockContent.addView(label(layers.isEmpty()?"No active document":"Document: "+layers.get(0).name,10,MUTED));
+            if(!layers.isEmpty())rightDockContent.addView(label("Canvas: "+layers.get(0).bitmap.getWidth()+" × "+layers.get(0).bitmap.getHeight()+" px",10,MUTED));
             rightDockContent.addView(label("Layers: "+layers.size()+"   Selected: "+(selected>=0?selected+1:"—"),10,MUTED));
+            rightDockContent.addView(label("Autosave: enabled  •  Native editable project",9,MUTED));
             addDockRows(rightDockContent,new String[][]{{"Open Image"},{"Import Layer"},{"New Layer"},{"Save Project"},{"Export Image"},{"Project Settings"}},new Runnable[]{this::pickBase,this::pickLayer,this::newPaintLayer,this::saveProject,this::exportDialog,()->toast("Project settings are stored with the editable project.")});
         }else if("Brushes".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Brush Presets"},{"Brush Settings"},{"Brush Size"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"}},new Runnable[]{this::brushPresetsDialog,this::brushSettingsDialog,this::brushSettingsDialog,()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3)});
