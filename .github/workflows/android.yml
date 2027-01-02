@@ -2,7 +2,7 @@ name: Android Test APK
 
 on:
   push:
-    branches: [ "main", "fix/studio-document-editor", "feature/pro-photo-studio", "feature/photo-studio-masks", "feature/photo-studio-image-tools", "feature/photo-studio-selection", "feature/photo-studio-clone-gradient", "feature/photo-studio-icon-workspace", "photo-studio-transform-brush-controls", "photo-studio-drawing-fill-tools", "photo-studio-brush-filters", "photo-studio-layer-management" ]
+    branches: [ "main", "fix/studio-document-editor", "feature/pro-photo-studio", "feature/photo-studio-masks", "feature/photo-studio-image-tools", "feature/photo-studio-selection", "feature/photo-studio-clone-gradient", "feature/photo-studio-icon-workspace", "photo-studio-transform-brush-controls", "photo-studio-drawing-fill-tools", "photo-studio-brush-filters", "photo-studio-layer-management", "photo-studio-color-grading" ]
   workflow_dispatch:
 
 permissions:
