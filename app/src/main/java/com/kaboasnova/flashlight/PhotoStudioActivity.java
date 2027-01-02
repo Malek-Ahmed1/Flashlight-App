@@ -224,8 +224,8 @@ public class PhotoStudioActivity extends Activity {
                 actions=new Runnable[]{this::newProjectDialog,this::openProjectBrowser,this::pickBase,this::pickLayer,this::saveProject,this::renameProjectDialog,this::exportDialog,()->new AlertDialog.Builder(this).setMessage("The project is saved automatically. Return to the project browser?").setPositiveButton("Projects",(d,w)->openProjectBrowser()).setNegativeButton("Cancel",null).show()};
                 break;
             case "Edit":
-                items=new String[]{"Undo","Redo","Undo History","Clear Selection","Cut Selection","Copy Selection","Paste as New Layer","Fill with Foreground Color","Clear Selected Pixels","Preferences"};
-                actions=new Runnable[]{this::undo,this::redo,()->showRightDock("History"),this::clearSelection,this::clearSelectionPixels,this::copySelectionToClipboard,this::pasteClipboardAsLayer,this::fillSelection,this::clearSelectionPixels,()->showRightDock("Display")};
+                items=new String[]{"Undo","Redo","Undo History","Select All","Clear Selection","Cut Selected Pixels","Fill with Foreground Color","Clear Selected Pixels","Preferences"};
+                actions=new Runnable[]{this::undo,this::redo,()->showRightDock("History"),this::selectAll,this::clearSelection,this::clearSelectionPixels,this::fillSelection,this::clearSelectionPixels,()->showRightDock("Display")};
                 break;
             case "Select":
                 items=new String[]{"All","None","Invert","Rectangle Select","Ellipse Select","Free Select","Polygon Select","Magnetic Lasso","Fuzzy Select","Quick Selection","Feather / Grow / Shrink…","Crop to Selection","Fill Selection","Clear Selected Pixels","Alpha to Selection"};
@@ -698,6 +698,8 @@ public class PhotoStudioActivity extends Activity {
     private void moveLayer(float x,float y){if(!valid())return;checkpoint();layers.get(selected).x+=x/layers.get(selected).bitmap.getWidth();layers.get(selected).y+=y/layers.get(selected).bitmap.getHeight();saveProject();canvasView.invalidate();}
     private void rotateLayer(){if(!valid())return;checkpoint();layers.get(selected).rotation+=90;saveProject();canvasView.invalidate();}
     private void rotateLayerLeft(){if(!valid())return;checkpoint();layers.get(selected).rotation-=90;saveProject();canvasView.invalidate();status.setText("Layer rotated −90°");}
+    private void moveLayerUp(){if(!valid())return;if(selected>=layers.size()-1){toast("Layer is already at the top.");return;}checkpoint();Collections.swap(layers,selected,selected+1);selected++;saveProject();refresh();status.setText("Layer raised");}
+    private void moveLayerDown(){if(!valid())return;if(selected<=0){toast("Layer is already at the bottom.");return;}checkpoint();Collections.swap(layers,selected,selected-1);selected--;saveProject();refresh();status.setText("Layer lowered");}
     private void moveLayerTop(){if(!valid()||selected==layers.size()-1)return;checkpoint();Layer l=layers.remove(selected);layers.add(l);selected=layers.size()-1;saveProject();refresh();status.setText("Layer moved to top");}
     private void selectAll(){if(layers.isEmpty())return;selection=new RectF(0,0,layers.get(0).bitmap.getWidth(),layers.get(0).bitmap.getHeight());selectionPath=null;polygonPoints.clear();polygonSelectionMode=false;ellipseSelection=false;selectionInverted=false;selectionMode=false;selecting=false;canvasView.invalidate();status.setText("Full canvas selected");}
     private void invertSelection(){if(selection==null){toast("Create a selection first.");return;}selectionInverted=!selectionInverted;canvasView.invalidate();status.setText(selectionInverted?"Selection inverted • editing outside boundary":"Selection restored • editing inside boundary");}
