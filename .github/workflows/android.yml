@@ -47,3 +47,5 @@ jobs:
           retention-days: 14
 
 # Validate latest advanced Photo Studio changes.
+
+# Build after compiler fixes.
