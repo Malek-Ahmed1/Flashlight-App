@@ -263,7 +263,33 @@ public class PhotoStudioActivity extends Activity {
     private int srgb(float c){c=Math.max(0,Math.min(1,c));float v=c<=.0031308f?12.92f*c:1.055f*(float)Math.pow(c,1/2.4)-.055f;return clamp(Math.round(v*255));}
     private int selectionCoverageAt(int x,int y){if(selection==null)return 255;if(refinedSelectionMask!=null&&!refinedSelectionMask.isRecycled()){if(x<0||y<0||x>=refinedSelectionMask.getWidth()||y>=refinedSelectionMask.getHeight())return 0;int a=Color.alpha(refinedSelectionMask.getPixel(x,y));return selectionInverted?255-a:a;}return insideSelection(x+.5f,y+.5f)?255:0;}
     private void beginSmudge(Bitmap target,float x,float y){int ix=Math.max(0,Math.min(target.getWidth()-1,(int)x)),iy=Math.max(0,Math.min(target.getHeight()-1,(int)y));int c=target.getPixel(ix,iy);smudgeR=Color.red(c);smudgeG=Color.green(c);smudgeB=Color.blue(c);smudgeLoaded=true;}
-    private void smudgeStroke(Bitmap target,float x,float y){if(!smudgeLoaded)beginSmudge(target,x,y);int radius=Math.max(2,Math.round(brushSize*.5f)),w=target.getWidth(),h=target.getHeight(),left=Math.max(0,(int)x-radius),top=Math.max(0,(int)y-radius),right=Math.min(w-1,(int)x+radius),bottom=Math.min(h-1,(int)y+radius);int[] row=new int[right-left+1];for(int py=top;py<=bottom;py++){target.getPixels(row,0,row.length,left,py,row.length,1);for(int j=0;j<row.length;j++){int px=left+j;float dx=px-x,dy=py-y,dist=(float)Math.hypot(dx,dy);if(dist>radius)continue;int cov=selectionCoverageAt(px,py);if(cov<=0)continue;float fall=1f-dist/radius;float amount=fall*fall*brushOpacity*.72f*(cov/255f);int c=row[j];row[j]=Color.argb(Color.alpha(c),clamp(Math.round(Color.red(c)*(1-amount)+smudgeR*amount)),clamp(Math.round(Color.green(c)*(1-amount)+smudgeG*amount)),clamp(Math.round(Color.blue(c)*(1-amount)+smudgeB*amount));}target.setPixels(row,0,row.length,left,py,row.length,1);}int sx=Math.max(0,Math.min(w-1,(int)x)),sy=Math.max(0,Math.min(h-1,(int)y));int picked=target.getPixel(sx,sy);float pickup=.22f*brushOpacity;smudgeR=smudgeR*(1-pickup)+Color.red(picked)*pickup;smudgeG=smudgeG*(1-pickup)+Color.green(picked)*pickup;smudgeB=smudgeB*(1-pickup)+Color.blue(picked)*pickup;}
+    private void private void smudgeStroke(Bitmap target,float x,float y){
+        if(!smudgeLoaded)beginSmudge(target,x,y);
+        int radius=Math.max(2,Math.round(brushSize*.5f)),w=target.getWidth(),h=target.getHeight();
+        int left=Math.max(0,(int)x-radius),top=Math.max(0,(int)y-radius),right=Math.min(w-1,(int)x+radius),bottom=Math.min(h-1,(int)y+radius);
+        if(right<left||bottom<top)return;
+        int[] row=new int[right-left+1];
+        for(int py=top;py<=bottom;py++){
+            target.getPixels(row,0,row.length,left,py,row.length,1);
+            for(int j=0;j<row.length;j++){
+                int px=left+j;float dist=(float)Math.hypot(px-x,py-y);
+                if(dist>radius)continue;
+                int cov=selectionCoverageAt(px,py);if(cov<=0)continue;
+                float fall=1f-dist/radius,amount=fall*fall*brushOpacity*.72f*(cov/255f);
+                int c=row[j];
+                int nr=clamp(Math.round(Color.red(c)*(1-amount)+smudgeR*amount));
+                int ng=clamp(Math.round(Color.green(c)*(1-amount)+smudgeG*amount));
+                int nb=clamp(Math.round(Color.blue(c)*(1-amount)+smudgeB*amount));
+                row[j]=Color.argb(Color.alpha(c),nr,ng,nb);
+            }
+            target.setPixels(row,0,row.length,left,py,row.length,1);
+        }
+        int sx=Math.max(0,Math.min(w-1,(int)x)),sy=Math.max(0,Math.min(h-1,(int)y));
+        int picked=target.getPixel(sx,sy);float pickup=.22f*brushOpacity;
+        smudgeR=smudgeR*(1-pickup)+Color.red(picked)*pickup;
+        smudgeG=smudgeG*(1-pickup)+Color.green(picked)*pickup;
+        smudgeB=smudgeB*(1-pickup)+Color.blue(picked)*pickup;
+    }
     private void toneStroke(Bitmap target,float x,float y,boolean dodge){int radius=Math.max(2,Math.round(brushSize*.5f)),w=target.getWidth(),h=target.getHeight(),left=Math.max(0,(int)x-radius),top=Math.max(0,(int)y-radius),right=Math.min(w-1,(int)x+radius),bottom=Math.min(h-1,(int)y+radius);int[] row=new int[right-left+1];for(int py=top;py<=bottom;py++){target.getPixels(row,0,row.length,left,py,row.length,1);for(int j=0;j<row.length;j++){int px=left+j;float dist=(float)Math.hypot(px-x,py-y);if(dist>radius)continue;int cov=selectionCoverageAt(px,py);if(cov<=0)continue;float fall=1f-dist/radius;float strength=Math.min(.95f,fall*fall*toneExposure*brushOpacity*(cov/255f));int c=row[j];if(Color.alpha(c)==0)continue;float r=linear(Color.red(c)),g=linear(Color.green(c)),b=linear(Color.blue(c));if(dodge){r=r+(1-r)*strength;g=g+(1-g)*strength;b=b+(1-b)*strength;}else{r=r*(1-strength);g=g*(1-strength);b=b*(1-strength);}row[j]=Color.argb(Color.alpha(c),srgb(r),srgb(g),srgb(b));}target.setPixels(row,0,row.length,left,py,row.length,1);}}
     private void chooseTextColor(Layer l){EditText hex=new EditText(this);hex.setSingleLine(true);hex.setHint("#RRGGBB or #AARRGGBB");hex.setText(String.format(Locale.US,"#%08X",l.textColor));new AlertDialog.Builder(this).setTitle("Text color").setView(hex).setPositiveButton("Set",(d,w)->{try{l.textColor=Color.parseColor(hex.getText().toString().trim());canvasView.invalidate();}catch(Exception e){toast("Invalid color value.");}}).setNegativeButton("Cancel",null).show();}
     private void alphaToSelection(){
