@@ -106,6 +106,7 @@ public class PhotoStudioActivity extends Activity {
         LinearLayout r5=row();addAction(r5,"Levels",this::levelsDialog);addAction(r5,"Curves",this::curvesDialog);addAction(r5,"Threshold",this::thresholdDialog);addAction(r5,"Posterize",this::posterizeDialog);addAction(r5,"Sharpen",()->convolution(false));addAction(r5,"Edge detect",()->convolution(true));controls.addView(r5);
         LinearLayout r6=row();addAction(r6,"Flip H",()->flipLayer(true,false));addAction(r6,"Flip V",()->flipLayer(false,true));addAction(r6,"Rotate 180",this::rotateLayer180);addAction(r6,"Brush settings",this::brushSettingsDialog);controls.addView(r6);
         LinearLayout r7=row();addAction(r7,"Photo filters",this::photoFiltersDialog);addAction(r7,"Layer properties",this::layerProperties);addAction(r7,"Move layer down",()->{if(valid())moveLayerDown(selected);});addAction(r7,"Reset transform",this::fitLayer);controls.addView(r7);
+        LinearLayout r8=row();addAction(r8,"Color grading",this::colorGradingDialog);addAction(r8,"Auto contrast",this::autoContrast);addAction(r8,"Auto levels",this::autoLevels);controls.addView(r8);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         TextView lh=label("LAYERS  •  select a layer to edit its properties",12,ACCENT);root.addView(lh,new LinearLayout.LayoutParams(-1,dp(30)));
         ScrollView layerScroll=new ScrollView(this);layerScroll.setFillViewport(false);layersPanel=new LinearLayout(this);layersPanel.setOrientation(LinearLayout.VERTICAL);layerScroll.addView(layersPanel);root.addView(layerScroll,new LinearLayout.LayoutParams(-1,dp(112)));
@@ -285,6 +286,85 @@ public class PhotoStudioActivity extends Activity {
             px[i]=Color.argb(a,clamp(nr),clamp(ng),clamp(nb));
         }
         Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);out.setPixels(px,0,w,0,0,w,h);layer.bitmap.recycle();layer.bitmap=out;saveProject();refresh();status.setText("Photo filter applied • "+new String[]{"Sepia","Warm tone","Cool tone","Vintage","Solarize","Posterize","High contrast","Faded"}[mode]);
+    }
+    // Six-channel photographic grading: exposure, white balance, tint, vibrance and tonal recovery.
+    private void colorGradingDialog(){
+        if(!valid())return;
+        String[] names={"Exposure (EV)","Temperature","Tint","Vibrance","Shadows","Highlights"};
+        int[] values={100,100,100,100,100,100};
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        for(int i=0;i<names.length;i++){
+            final int index=i;
+            TextView value=label(names[i]+": 0",12,WHITE);panel.addView(value);
+            SeekBar bar=new SeekBar(this);bar.setMax(200);bar.setProgress(100);panel.addView(bar);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){}
+                public void onProgressChanged(SeekBar s,int p,boolean user){values[index]=p;int v=p-100;value.setText(names[index]+": "+(index==0?String.format(Locale.US,"%.2f EV",v/50f):v));}
+            });
+        }
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Color grading • global controls").setView(scroll)
+            .setPositiveButton("Apply",(d,w)->applyColorGrading(values))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void applyColorGrading(int[] values){
+        if(!valid())return;Layer layer=layers.get(selected);
+        if(layer.locked){toast("Unlock this layer first.");return;}
+        int width=layer.bitmap.getWidth(),height=layer.bitmap.getHeight();
+        if((long)width*height>16000000L){toast("Color grading is limited to 16 megapixels.");return;}
+        checkpoint();
+        int exposure=values[0]-100,temperature=values[1]-100,tint=values[2]-100;
+        float vibrance=(values[3]-100)/100f,shadows=(values[4]-100)/100f,highlights=(values[5]-100)/100f;
+        float gain=(float)Math.pow(2.0,exposure/50f);
+        float redGain=gain*(1f+temperature*.0022f),blueGain=gain*(1f-temperature*.0022f),greenGain=gain*(1f-tint*.0012f);
+        int[] pixels=new int[width*height];layer.bitmap.getPixels(pixels,0,width,0,0,width,height);
+        float[] hsv=new float[3];
+        for(int i=0;i<pixels.length;i++){
+            int color=pixels[i],alpha=Color.alpha(color);if(alpha==0)continue;
+            float r=Math.min(255,Color.red(color)*redGain),g=Math.min(255,Color.green(color)*greenGain),b=Math.min(255,Color.blue(color)*blueGain);
+            float luminance=(.2126f*r+.7152f*g+.0722f*b)/255f;
+            float shadowWeight=(1f-luminance)*(1f-luminance),highlightWeight=luminance*luminance;
+            float tonal=shadows*shadowWeight*.42f+highlights*highlightWeight*.32f;
+            r+=tonal*255f;g+=tonal*255f;b+=tonal*255f;
+            int adjusted=Color.rgb(clamp(Math.round(r)),clamp(Math.round(g)),clamp(Math.round(b)));
+            Color.colorToHSV(adjusted,hsv);
+            float sat=hsv[1];hsv[1]=Math.max(0f,Math.min(1f,sat+vibrance*(1f-sat)*(sat<.8f?1f:.35f)));
+            pixels[i]=Color.HSVToColor(alpha,hsv);
+        }
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);result.setPixels(pixels,0,width,0,0,width,height);
+        layer.bitmap.recycle();layer.bitmap=result;saveProject();refresh();status.setText("Color grading applied • exposure, white balance, vibrance and tonal controls");
+    }
+    private void autoContrast(){
+        if(!valid())return;Layer layer=layers.get(selected);if(layer.locked){toast("Unlock this layer first.");return;}
+        int width=layer.bitmap.getWidth(),height=layer.bitmap.getHeight();if((long)width*height>16000000L){toast("Auto contrast is limited to 16 megapixels.");return;}
+        int[] pixels=new int[width*height];layer.bitmap.getPixels(pixels,0,width,0,0,width,height);int min=255,max=0;
+        for(int color:pixels){if(Color.alpha(color)==0)continue;int y=(int)(.299f*Color.red(color)+.587f*Color.green(color)+.114f*Color.blue(color));min=Math.min(min,y);max=Math.max(max,y);}
+        if(max<=min){toast("The layer has no usable tonal range.");return;}
+        checkpoint();float scale=255f/(max-min);
+        for(int i=0;i<pixels.length;i++){int color=pixels[i],a=Color.alpha(color);if(a==0)continue;
+            int r=clamp(Math.round((Color.red(color)-min)*scale)),g=clamp(Math.round((Color.green(color)-min)*scale)),b=clamp(Math.round((Color.blue(color)-min)*scale));
+            pixels[i]=Color.argb(a,r,g,b);
+        }
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);result.setPixels(pixels,0,width,0,0,width,height);
+        layer.bitmap.recycle();layer.bitmap=result;saveProject();refresh();status.setText("Auto contrast applied • input range "+min+"–"+max);
+    }
+    private void autoLevels(){
+        if(!valid())return;Layer layer=layers.get(selected);if(layer.locked){toast("Unlock this layer first.");return;}
+        int width=layer.bitmap.getWidth(),height=layer.bitmap.getHeight();if((long)width*height>16000000L){toast("Auto levels is limited to 16 megapixels.");return;}
+        int[] pixels=new int[width*height];layer.bitmap.getPixels(pixels,0,width,0,0,width,height);
+        int[] low={255,255,255},high={0,0,0};
+        for(int color:pixels){if(Color.alpha(color)==0)continue;int[] channel={Color.red(color),Color.green(color),Color.blue(color)};for(int k=0;k<3;k++){low[k]=Math.min(low[k],channel[k]);high[k]=Math.max(high[k],channel[k]);}}
+        for(int k=0;k<3;k++)if(high[k]<=low[k]){toast("A channel has no usable tonal range.");return;}
+        checkpoint();
+        for(int i=0;i<pixels.length;i++){int color=pixels[i],a=Color.alpha(color);if(a==0)continue;
+            int r=clamp(Math.round((Color.red(color)-low[0])*255f/(high[0]-low[0])));
+            int g=clamp(Math.round((Color.green(color)-low[1])*255f/(high[1]-low[1])));
+            int b=clamp(Math.round((Color.blue(color)-low[2])*255f/(high[2]-low[2])));
+            pixels[i]=Color.argb(a,r,g,b);
+        }
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);result.setPixels(pixels,0,width,0,0,width,height);
+        layer.bitmap.recycle();layer.bitmap=result;saveProject();refresh();status.setText("Auto levels applied • RGB channels normalized independently");
     }
     private void renameLayer(){if(!valid())return;EditText e=new EditText(this);e.setText(layers.get(selected).name);new AlertDialog.Builder(this).setTitle("Rename layer").setView(e).setPositiveButton("Save",(d,w)->{String n=e.getText().toString().trim();if(!n.isEmpty()){layers.get(selected).name=n;saveProject();refresh();}}).setNegativeButton("Cancel",null).show();}
     private void scaleLayer(float factor){if(!valid())return;checkpoint();Layer l=layers.get(selected);l.scale=Math.max(.05f,Math.min(8f,l.scale*factor));saveProject();canvasView.invalidate();}
