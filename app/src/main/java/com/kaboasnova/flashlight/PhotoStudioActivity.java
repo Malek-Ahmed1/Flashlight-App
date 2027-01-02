@@ -79,8 +79,8 @@ public class PhotoStudioActivity extends Activity {
     private void addAction(LinearLayout parent,String title,Runnable r){
         LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
         item.setPadding(dp(2),dp(3),dp(2),dp(2));item.setBackground(bg(PANEL2,10));item.setContentDescription(title);
-        TextView glyph=label(toolIcon(title),22,ACCENT);glyph.setGravity(Gravity.CENTER);glyph.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        item.addView(glyph,new LinearLayout.LayoutParams(-1,dp(25)));
+        ToolIcon glyph=new ToolIcon(this,toolIcon(title));
+        item.addView(glyph,new LinearLayout.LayoutParams(-1,dp(27)));
         TextView caption=label(title,9,WHITE);caption.setGravity(Gravity.CENTER);caption.setMaxLines(1);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         item.addView(caption,new LinearLayout.LayoutParams(-1,dp(17)));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(item,p);
@@ -107,6 +107,53 @@ public class PhotoStudioActivity extends Activity {
         ScrollView layerScroll=new ScrollView(this);layerScroll.setFillViewport(false);layersPanel=new LinearLayout(this);layersPanel.setOrientation(LinearLayout.VERTICAL);layerScroll.addView(layersPanel);root.addView(layerScroll,new LinearLayout.LayoutParams(-1,dp(112)));
         status=label("Ready",11,MUTED);root.addView(status,new LinearLayout.LayoutParams(-1,dp(24)));
         setContentView(root);refresh();
+    }
+    private class ToolIcon extends View {
+        private final String key; private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ToolIcon(Context context,String k){super(context);key=k;paint.setColor(ACCENT);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);}
+        private void line(Canvas c,float x1,float y1,float x2,float y2){c.drawLine(x1,y1,x2,y2,paint);}
+        private void rect(Canvas c,float l,float t,float r,float b){c.drawRoundRect(l,t,r,b,2,2,paint);}
+        private void circle(Canvas c,float x,float y,float r){c.drawCircle(x,y,r,paint);}
+        private void path(Canvas c,float... pts){Path p=new Path();p.moveTo(pts[0],pts[1]);for(int i=2;i<pts.length;i+=2)p.lineTo(pts[i],pts[i+1]);c.drawPath(p,paint);}
+        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())/26f;canvas.save();canvas.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2);canvas.scale(s,s);Canvas c=canvas;
+            switch(key){
+                case "open":rect(c,3,6,21,21);path(c,3,9,9,9,11,12,21,12);break;
+                case "image":rect(c,5,4,20,19);rect(c,3,7,18,22);circle(c,14,11,2);path(c,4,18,9,13,13,17,16,14,19,18);break;
+                case "text":paint.setStyle(Paint.Style.FILL);paint.setTextSize(19);c.drawText("T",5,20,paint);paint.setStyle(Paint.Style.STROKE);line(c,4,5,20,5);break;
+                case "layer":rect(c,4,5,20,20);line(c,12,9,12,16);line(c,8.5f,12.5f,15.5f,12.5f);break;
+                case "brush":path(c,5,19,17,7,20,10,8,22,5,19);line(c,4,22,10,22);break;
+                case "eraser":path(c,4,16,13,5,21,12,12,21,7,21,4,18,4,16);line(c,10,18,16,11);break;
+                case "rect":paint.setPathEffect(new DashPathEffect(new float[]{2,2},0));rect(c,4,5,20,19);paint.setPathEffect(null);break;
+                case "ellipse":paint.setPathEffect(new DashPathEffect(new float[]{2,2},0));c.drawOval(4,5,20,19,paint);paint.setPathEffect(null);break;
+                case "crop":path(c,9,3,3,3,3,9);path(c,15,3,15,15,21,15);path(c,3,15,3,21,15,21);break;
+                case "clone":circle(c,8,9,4);circle(c,16,15,4);line(c,10,12,13,13);break;
+                case "gradient":rect(c,3,5,21,19);for(int i=0;i<5;i++){paint.setAlpha(45+i*40);line(c,5+i*3.5f,7,5+i*3.5f,17);}paint.setAlpha(255);break;
+                case "dropper":path(c,7,18,17,8,20,11,10,21,7,18);line(c,15,6,18,3);line(c,18,3,21,6);break;
+                case "color":circle(c,12,12,9);paint.setStyle(Paint.Style.FILL);c.drawArc(3,3,21,21,-90,180,true,paint);paint.setStyle(Paint.Style.STROKE);break;
+                case "size":line(c,12,3,12,21);path(c,8,7,12,3,16,7);path(c,8,17,12,21,16,17);break;
+                case "undo":c.drawArc(5,5,21,21,205,235,false,paint);path(c,4,5,4,11,10,11);break;
+                case "redo":c.drawArc(3,5,19,21,-55,235,false,paint);path(c,20,5,20,11,14,11);break;
+                case "move":line(c,12,3,12,21);line(c,3,12,21,12);path(c,9,6,12,3,15,6);path(c,9,18,12,21,15,18);path(c,6,9,3,12,6,15);path(c,18,9,21,12,18,15);break;
+                case "rotate":c.drawArc(4,4,20,20,35,285,false,paint);path(c,17,3,21,4,20,8);break;
+                case "fit":path(c,9,3,3,3,3,9);path(c,15,3,21,3,21,9);path(c,3,15,3,21,9,21);path(c,21,15,21,21,15,21);break;
+                case "gray":circle(c,12,12,9);c.drawArc(3,3,21,21,-90,180,false,paint);break;
+                case "invert":circle(c,12,12,9);line(c,12,3,12,21);break;
+                case "blur":for(int i=0;i<3;i++)circle(c,12,12,3+i*3);break;
+                case "adjust":for(int y=6;y<=18;y+=6){line(c,4,y,20,y);circle(c,y==6?9:y==12?15:11,y,2);}break;
+                case "blend":circle(c,9,12,6);circle(c,15,12,6);break;
+                case "mask":rect(c,3,4,21,20);line(c,12,4,12,20);break;
+                case "scale":path(c,4,9,4,4,9,4);path(c,15,4,20,4,20,9);path(c,4,15,4,20,9,20);path(c,15,20,20,20,20,15);break;
+                case "duplicate":rect(c,7,4,20,17);rect(c,4,7,17,20);break;
+                case "merge":path(c,4,7,12,12,20,7);path(c,4,17,12,12,20,17);break;
+                case "levels":for(int i=0;i<5;i++)rect(c,4+i*3.5f,18-(i%3)*4,6+i*3.5f,20);break;
+                case "curve":Path curve=new Path();curve.moveTo(3,19);curve.cubicTo(8,19,7,5,13,12);curve.cubicTo(17,17,18,5,21,5);c.drawPath(curve,paint);break;
+                case "threshold":rect(c,4,4,20,20);line(c,12,4,12,20);line(c,4,12,20,12);break;
+                case "posterize":for(int y=5;y<20;y+=5)for(int x=5;x<20;x+=5)rect(c,x,y,x+3,y+3);break;
+                case "sharpen":path(c,12,2,14,9,21,12,14,14,12,22,10,14,3,12,10,9,12,2);break;
+                case "edge":path(c,4,20,8,5,12,17,16,5,20,20);break;
+                case "export":line(c,12,17,12,3);path(c,7,8,12,3,17,8);path(c,4,15,4,21,20,21,20,15);break;
+                default:circle(c,12,12,8);line(c,8,12,16,12);line(c,12,8,12,16);break;
+            }canvas.restore();}
     }
     private void setTool(boolean erase){selectionMode=false;cloneMode=false;gradientMode=false;eraser=erase;status.setText(erase?"Eraser active • draw on selected paint layer":"Brush active • draw on selected paint layer");}
     private void toggleClone(){if(!valid())return;if(editMask){toast("Switch back to pixel editing before using Clone Stamp.");return;}selectionMode=false;gradientMode=false;cloneMode=true;cloneSourceSet=false;status.setText("Clone Stamp • tap once to set source, then paint");}
