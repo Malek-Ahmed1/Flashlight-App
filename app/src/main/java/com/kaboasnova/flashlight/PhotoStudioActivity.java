@@ -46,6 +46,7 @@ public class PhotoStudioActivity extends Activity {
     private boolean shapeFilled=false;
     private Uri pendingSave;
     private final ArrayDeque<Snapshot> undo=new ArrayDeque<>(), redo=new ArrayDeque<>();
+    private final ArrayDeque<String> undoLabels=new ArrayDeque<>(), redoLabels=new ArrayDeque<>();
     private File projectDir;
     private boolean showGrid=false,showRulers=false,snapEnabled=false,showGuides=true;
     private final ArrayList<Float> verticalGuides=new ArrayList<>(),horizontalGuides=new ArrayList<>();
@@ -257,11 +258,57 @@ public class PhotoStudioActivity extends Activity {
             addDockRows(rightDockContent,new String[][]{{"Brush Presets"},{"Brush Settings"},{"Brush Size"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"}},new Runnable[]{this::brushPresetsDialog,this::brushSettingsDialog,this::brushSettingsDialog,()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3)});
             rightDockContent.addView(label("Brush dynamics • size / opacity / hardness / spacing",9,MUTED));
         }else if("History".equals(tab)){
-            rightDockContent.addView(label("UNDO HISTORY",10,WHITE));rightDockContent.addView(label("Undo steps: "+undo.size(),10,MUTED));rightDockContent.addView(label("Redo steps: "+redo.size(),10,MUTED));
-            addDockRows(rightDockContent,new String[][]{{"Undo"},{"Redo"},{"Clear History"}},new Runnable[]{this::undo,this::redo,()->{undo.clear();redo.clear();status.setText("Undo history cleared");}});
+            buildHistoryPanel();
         }else if("Display".equals(tab)){
             addDockRows(rightDockContent,new String[][]{{"Theater Mode"},{"Rulers"},{"Grid"},{"Guides"},{"Snap"},{"Fit Canvas"},{"Dark Theme"}},new Runnable[]{this::toggleTheater,()->{showRulers=!showRulers;canvasView.invalidate();},()->{showGrid=!showGrid;canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));},this::fitLayer,()->toast("Dark workspace theme is active.")});
         }
+    }
+
+    private String describeHistoryAction(){
+        StackTraceElement[] trace=Thread.currentThread().getStackTrace();
+        for(StackTraceElement e:trace){
+            String n=e.getMethodName();
+            if(n.equals("checkpoint")||n.equals("getStackTrace")||n.equals("describeHistoryAction"))continue;
+            if(n.equals("onTouchEvent"))return "Canvas edit";
+            if(n.equals("onClick"))continue;
+            if(n.equals("newPaintLayer"))return "New paint layer";
+            if(n.equals("addText"))return "Add text layer";
+            if(n.equals("pickBase"))return "Open image";
+            if(n.equals("pickLayer"))return "Import image layer";
+            if(n.equals("applyAdjustment"))return "Apply adjustment";
+            if(n.equals("deleteSelectedLayer"))return "Delete layer";
+            if(n.equals("cropSelection"))return "Crop selection";
+            if(n.equals("fillSelection"))return "Fill selection";
+            if(n.equals("clearSelectionPixels"))return "Clear selected pixels";
+            if(n.equals("invertSelection"))return "Invert selection";
+            if(n.equals("mergeLayers"))return "Merge layers";
+            if(n.equals("duplicateLayer"))return "Duplicate layer";
+            if(n.equals("rotateLayer"))return "Rotate layer";
+            if(n.equals("flipLayer"))return "Flip layer";
+            if(n.endsWith("Dialog"))return n.replace("Dialog","").replaceAll("([a-z])([A-Z])","$1 $2");
+            if(n.matches("[a-zA-Z_$][a-zA-Z0-9_$]*"))return n.replaceAll("([a-z])([A-Z])","$1 $2");
+        }
+        return "Edit";
+    }
+    private void refreshHistoryIfVisible(){
+        if("History".equals(activeRightDock)&&rightDockContent!=null)showRightDock("History");
+    }
+    private void buildHistoryPanel(){
+        TextView summary=label("UNDO  "+undo.size()+"    •    REDO  "+redo.size(),10,MUTED);
+        rightDockContent.addView(summary,new LinearLayout.LayoutParams(-1,dp(25)));
+        LinearLayout actions=row();
+        Button u=btn("Undo",false),r=btn("Redo",false);
+        actions.addView(u,new LinearLayout.LayoutParams(0,dp(40),1));actions.addView(r,new LinearLayout.LayoutParams(0,dp(40),1));
+        u.setEnabled(!undo.isEmpty());r.setEnabled(!redo.isEmpty());u.setOnClickListener(v->undo());r.setOnClickListener(v->redo());
+        rightDockContent.addView(actions);
+        Button clear=btn("Clear History",false);rightDockContent.addView(clear,new LinearLayout.LayoutParams(-1,dp(38)));
+        clear.setOnClickListener(v->{for(Snapshot q:undo)dispose(q);for(Snapshot q:redo)dispose(q);undo.clear();redo.clear();undoLabels.clear();redoLabels.clear();showRightDock("History");status.setText("Undo history cleared");});
+        TextView heading=label("UNDO STEPS  •  newest first",9,ACCENT);heading.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(heading);
+        int n=0;Iterator<String> it=undoLabels.descendingIterator();
+        while(it.hasNext()){String name=it.next();TextView item=label("↶  "+name,10,n++==0?WHITE:MUTED);item.setPadding(dp(7),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(31)));}
+        TextView redoHead=label("REDO STEPS",9,ACCENT);redoHead.setPadding(dp(3),dp(8),0,dp(4));rightDockContent.addView(redoHead);
+        Iterator<String> ri=redoLabels.descendingIterator();while(ri.hasNext()){TextView item=label("↷  "+ri.next(),10,MUTED);item.setPadding(dp(7),dp(5),dp(3),dp(5));rightDockContent.addView(item,new LinearLayout.LayoutParams(-1,dp(31)));}
+        if(undoLabels.isEmpty()&&redoLabels.isEmpty())rightDockContent.addView(label("No recorded edits yet.",10,MUTED));
     }
 
     private void toggleTheater(){
@@ -768,11 +815,11 @@ public class PhotoStudioActivity extends Activity {
     private void duplicateLayer(){if(!valid())return;Layer src=layers.get(selected);checkpoint();Layer n=new Layer(src.name+" copy",src.bitmap.copy(Bitmap.Config.ARGB_8888,true));n.visible=src.visible;n.opacity=src.opacity;n.x=src.x;n.y=src.y;n.scale=src.scale;n.rotation=src.rotation;n.blend=src.blend;n.locked=false;if(src.mask!=null)n.mask=src.mask.copy(Bitmap.Config.ARGB_8888,true);layers.add(selected+1,n);selected++;saveProject();refresh();}
     private void mergeDown(){if(!valid())return;if(selected<=0){toast("There is no layer below this one.");return;}Layer top=layers.get(selected),bottom=layers.get(selected-1);if(bottom.locked){toast("Unlock the lower layer before merging.");return;}checkpoint();Bitmap merged=bottom.bitmap.copy(Bitmap.Config.ARGB_8888,true);Canvas mc=new Canvas(merged);if(top.visible)drawLayer(mc,top,merged.getWidth(),merged.getHeight());bottom.bitmap.recycle();bottom.bitmap=merged;if(top.mask!=null&&!top.mask.isRecycled())top.mask.recycle();if(!top.bitmap.isRecycled())top.bitmap.recycle();layers.remove(selected);selected--;saveProject();refresh();}
     private void fitLayer(){if(!valid())return;checkpoint();Layer l=layers.get(selected);l.x=0;l.y=0;l.scale=1;l.rotation=0;saveProject();canvasView.invalidate();}
-    private void checkpoint(){Snapshot s=new Snapshot();s.selected=selected;for(Layer l:layers){Layer n=new Layer(l.name,l.bitmap.copy(Bitmap.Config.ARGB_8888,true));n.visible=l.visible;n.locked=l.locked;n.opacity=l.opacity;n.x=l.x;n.y=l.y;n.scale=l.scale;n.rotation=l.rotation;n.blend=l.blend;n.groupId=l.groupId;n.adjustmentType=l.adjustmentType;n.adjustmentAmount=l.adjustmentAmount;n.skewX=l.skewX;n.skewY=l.skewY;n.perspectiveX=l.perspectiveX;n.perspectiveY=l.perspectiveY;n.warpBend=l.warpBend;n.editableText=l.editableText;n.textSize=l.textSize;n.textX=l.textX;n.textY=l.textY;n.textColor=l.textColor;n.textFamily=l.textFamily;n.textStyle=l.textStyle;n.textAlign=l.textAlign;n.textOutline=l.textOutline;n.textLineSpacing=l.textLineSpacing;n.textUnderline=l.textUnderline;n.textStrike=l.textStrike;n.textShadow=l.textShadow;n.textShadowColor=l.textShadowColor;n.textShadowRadius=l.textShadowRadius;n.textShadowDx=l.textShadowDx;n.textShadowDy=l.textShadowDy;n.textBackground=l.textBackground;n.textBackgroundColor=l.textBackgroundColor;n.textBackgroundPadding=l.textBackgroundPadding;if(l.mask!=null)n.mask=l.mask.copy(Bitmap.Config.ARGB_8888,true);s.data.add(n);}undo.addLast(s);while(undo.size()>12)dispose(undo.removeFirst());while(!redo.isEmpty())dispose(redo.removeFirst());}
+    private void checkpoint(){String label=describeHistoryAction();Snapshot s=new Snapshot();s.selected=selected;for(Layer l:layers){Layer n=new Layer(l.name,l.bitmap.copy(Bitmap.Config.ARGB_8888,true));n.visible=l.visible;n.locked=l.locked;n.opacity=l.opacity;n.x=l.x;n.y=l.y;n.scale=l.scale;n.rotation=l.rotation;n.blend=l.blend;n.groupId=l.groupId;n.adjustmentType=l.adjustmentType;n.adjustmentAmount=l.adjustmentAmount;n.skewX=l.skewX;n.skewY=l.skewY;n.perspectiveX=l.perspectiveX;n.perspectiveY=l.perspectiveY;n.warpBend=l.warpBend;n.editableText=l.editableText;n.textSize=l.textSize;n.textX=l.textX;n.textY=l.textY;n.textColor=l.textColor;n.textFamily=l.textFamily;n.textStyle=l.textStyle;n.textAlign=l.textAlign;n.textOutline=l.textOutline;n.textLineSpacing=l.textLineSpacing;n.textUnderline=l.textUnderline;n.textStrike=l.textStrike;n.textShadow=l.textShadow;n.textShadowColor=l.textShadowColor;n.textShadowRadius=l.textShadowRadius;n.textShadowDx=l.textShadowDx;n.textShadowDy=l.textShadowDy;n.textBackground=l.textBackground;n.textBackgroundColor=l.textBackgroundColor;n.textBackgroundPadding=l.textBackgroundPadding;if(l.mask!=null)n.mask=l.mask.copy(Bitmap.Config.ARGB_8888,true);s.data.add(n);}undo.addLast(s);undoLabels.addLast(label);while(undo.size()>12){dispose(undo.removeFirst());if(!undoLabels.isEmpty())undoLabels.removeFirst();}while(!redo.isEmpty())dispose(redo.removeFirst());redoLabels.clear();refreshHistoryIfVisible();}
     private void dispose(Snapshot s){for(Layer l:s.data){if(l.bitmap!=null&&!l.bitmap.isRecycled())l.bitmap.recycle();if(l.mask!=null&&!l.mask.isRecycled())l.mask.recycle();}}
     private void restore(Snapshot s){for(Layer l:layers){if(l.bitmap!=null&&!l.bitmap.isRecycled())l.bitmap.recycle();if(l.mask!=null&&!l.mask.isRecycled())l.mask.recycle();}layers.clear();for(Layer l:s.data)layers.add(l);selected=Math.min(s.selected,layers.size()-1);saveProject();refresh();}
-    private void undo(){if(undo.isEmpty()){toast("Nothing to undo.");return;}redo.addLast(snapshotNow());restore(undo.removeLast());}
-    private void redo(){if(redo.isEmpty()){toast("Nothing to redo.");return;}undo.addLast(snapshotNow());restore(redo.removeLast());}
+    private void undo(){if(undo.isEmpty()){toast("Nothing to undo.");return;}redo.addLast(snapshotNow());String label=undoLabels.isEmpty()?"Edit":undoLabels.removeLast();redoLabels.addLast(label);restore(undo.removeLast());refreshHistoryIfVisible();}
+    private void redo(){if(redo.isEmpty()){toast("Nothing to redo.");return;}undo.addLast(snapshotNow());String label=redoLabels.isEmpty()?"Edit":redoLabels.removeLast();undoLabels.addLast(label);restore(redo.removeLast());refreshHistoryIfVisible();}
     private Snapshot snapshotNow(){Snapshot s=new Snapshot();s.selected=selected;for(Layer l:layers){Layer n=new Layer(l.name,l.bitmap.copy(Bitmap.Config.ARGB_8888,true));n.visible=l.visible;n.locked=l.locked;n.opacity=l.opacity;n.x=l.x;n.y=l.y;n.scale=l.scale;n.rotation=l.rotation;n.blend=l.blend;n.groupId=l.groupId;n.adjustmentType=l.adjustmentType;n.adjustmentAmount=l.adjustmentAmount;n.skewX=l.skewX;n.skewY=l.skewY;n.perspectiveX=l.perspectiveX;n.perspectiveY=l.perspectiveY;n.warpBend=l.warpBend;n.editableText=l.editableText;n.textSize=l.textSize;n.textX=l.textX;n.textY=l.textY;n.textColor=l.textColor;n.textFamily=l.textFamily;n.textStyle=l.textStyle;n.textAlign=l.textAlign;n.textOutline=l.textOutline;n.textLineSpacing=l.textLineSpacing;n.textUnderline=l.textUnderline;n.textStrike=l.textStrike;n.textShadow=l.textShadow;n.textShadowColor=l.textShadowColor;n.textShadowRadius=l.textShadowRadius;n.textShadowDx=l.textShadowDx;n.textShadowDy=l.textShadowDy;n.textBackground=l.textBackground;n.textBackgroundColor=l.textBackgroundColor;n.textBackgroundPadding=l.textBackgroundPadding;if(l.mask!=null)n.mask=l.mask.copy(Bitmap.Config.ARGB_8888,true);s.data.add(n);}return s;}
     private boolean valid(){if(selected<0||selected>=layers.size()){toast("Select a layer first.");return false;}return true;}
     private View iconButton(String key,String description,Runnable action){FrameLayout frame=new FrameLayout(this);frame.setBackground(bg(PANEL2,8));ToolIcon icon=new ToolIcon(this,key);frame.addView(icon,new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));frame.setContentDescription(description);frame.setOnClickListener(v->action.run());return frame;}
