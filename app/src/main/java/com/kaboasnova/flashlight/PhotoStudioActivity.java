@@ -263,7 +263,7 @@ public class PhotoStudioActivity extends Activity {
     private int srgb(float c){c=Math.max(0,Math.min(1,c));float v=c<=.0031308f?12.92f*c:1.055f*(float)Math.pow(c,1/2.4)-.055f;return clamp(Math.round(v*255));}
     private int selectionCoverageAt(int x,int y){if(selection==null)return 255;if(refinedSelectionMask!=null&&!refinedSelectionMask.isRecycled()){if(x<0||y<0||x>=refinedSelectionMask.getWidth()||y>=refinedSelectionMask.getHeight())return 0;int a=Color.alpha(refinedSelectionMask.getPixel(x,y));return selectionInverted?255-a:a;}return insideSelection(x+.5f,y+.5f)?255:0;}
     private void beginSmudge(Bitmap target,float x,float y){int ix=Math.max(0,Math.min(target.getWidth()-1,(int)x)),iy=Math.max(0,Math.min(target.getHeight()-1,(int)y));int c=target.getPixel(ix,iy);smudgeR=Color.red(c);smudgeG=Color.green(c);smudgeB=Color.blue(c);smudgeLoaded=true;}
-    private void private void smudgeStroke(Bitmap target,float x,float y){
+    private void smudgeStroke(Bitmap target,float x,float y){
         if(!smudgeLoaded)beginSmudge(target,x,y);
         int radius=Math.max(2,Math.round(brushSize*.5f)),w=target.getWidth(),h=target.getHeight();
         int left=Math.max(0,(int)x-radius),top=Math.max(0,(int)y-radius),right=Math.min(w-1,(int)x+radius),bottom=Math.min(h-1,(int)y+radius);
