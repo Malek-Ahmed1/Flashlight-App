@@ -115,6 +115,7 @@ public class PhotoStudioActivity extends Activity {
         LinearLayout r6=row();addAction(r6,"Flip H",()->flipLayer(true,false));addAction(r6,"Flip V",()->flipLayer(false,true));addAction(r6,"Rotate 180",this::rotateLayer180);addAction(r6,"Brush settings",this::brushSettingsDialog);controls.addView(r6);
         LinearLayout r7=row();addAction(r7,"Layer effects",this::layerEffectsDialog);addAction(r7,"Edit Text Layer",this::editTextLayer);addAction(r7,"Photo filters",this::photoFiltersDialog);addAction(r7,"Layer properties",this::layerProperties);addAction(r7,"Move layer down",()->{if(valid())moveLayerDown(selected);});addAction(r7,"Move layer top",this::moveLayerTop);addAction(r7,"Reset transform",this::fitLayer);controls.addView(r7);
         LinearLayout r8=row();addAction(r8,"Color grading",this::colorGradingDialog);addAction(r8,"Curves",this::curvesDialog);addAction(r8,"HSL",()->colorTransformDialog(0));addAction(r8,"Color Balance",()->colorTransformDialog(1));addAction(r8,"Selective Color",()->colorTransformDialog(2));addAction(r8,"Auto contrast",this::autoContrast);addAction(r8,"Auto levels",this::autoLevels);controls.addView(r8);
+        LinearLayout r9=row();addAction(r9,"Alpha to Select",this::alphaToSelection);addAction(r9,"Invert Alpha",this::invertLayerAlpha);controls.addView(r9);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         TextView lh=label("LAYERS  •  select a layer to edit its properties",12,ACCENT);root.addView(lh,new LinearLayout.LayoutParams(-1,dp(30)));
         ScrollView layerScroll=new ScrollView(this);layerScroll.setFillViewport(false);layersPanel=new LinearLayout(this);layersPanel.setOrientation(LinearLayout.VERTICAL);layerScroll.addView(layersPanel);root.addView(layerScroll,new LinearLayout.LayoutParams(-1,dp(112)));
@@ -195,8 +196,93 @@ public class PhotoStudioActivity extends Activity {
     private void brushPresetsDialog(){String[] names={"Hard Round","Soft Round","Airbrush","Chalk","Ink Pen","Texture"};new AlertDialog.Builder(this).setTitle("Brush Presets").setItems(names,(d,w)->{brushPreset=w;brushHardness=w==1||w==2?25:100;brushSpacing=w==3||w==5?35:12;paintMode=w==2?4:0;status.setText(names[w]+" • spacing "+brushSpacing+"%");}).show();}
     private Paint shapePaint(){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(editMask?Color.WHITE:brushColor);p.setAlpha(Math.round(brushOpacity*255));p.setStrokeWidth(brushSize);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(shapeFilled&&drawMode>=2&&drawMode<=3?Paint.Style.FILL:Paint.Style.STROKE);if(brushHardness<100f){float blur=Math.max(.5f,brushSize*(100f-brushHardness)/250f);p.setMaskFilter(new BlurMaskFilter(blur,BlurMaskFilter.Blur.NORMAL));}if(brushPreset==2||paintMode==4){p.setMaskFilter(new BlurMaskFilter(Math.max(1,brushSize*.7f),BlurMaskFilter.Blur.NORMAL));p.setAlpha(Math.round(brushOpacity*100));}if(eraser)p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));return p;}
     private void drawShape(float x,float y){if(!validQuiet())return;Layer l=layers.get(selected);if(l.locked)return;Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=shapePaint();if(drawMode==1)c.drawLine(shapeStartX,shapeStartY,x,y,p);else{RectF r=new RectF(Math.min(shapeStartX,x),Math.min(shapeStartY,y),Math.max(shapeStartX,x),Math.max(shapeStartY,y));if(drawMode==2)c.drawRect(r,p);else if(drawMode==3)c.drawOval(r,p);}saveProject();status.setText(drawMode==1?"Line drawn":drawMode==2?"Rectangle drawn":"Ellipse drawn");}
-    private void fillSelection(){if(!valid())return;if(selection==null){toast("Create a selection first.");return;}Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(editMask?Color.WHITE:brushColor);p.setAlpha(Math.round(brushOpacity*255));c.drawPaint(p);saveProject();canvasView.invalidate();status.setText("Selection filled with foreground color");}
-    private void clearSelectionPixels(){if(!valid())return;if(selection==null){toast("Create a selection first.");return;}Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;Canvas c=new Canvas(target);clipSelection(c);Paint p=new Paint();p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));c.drawPaint(p);p.setXfermode(null);saveProject();canvasView.invalidate();status.setText("Selected pixels cleared");}
+    private Bitmap buildSelectionMask(int width,int height){
+        Bitmap mask=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        Canvas mc=new Canvas(mask);
+        Path shape=new Path();
+        if(selectionPath!=null)shape.set(selectionPath);
+        else if(ellipseSelection)shape.addOval(selection,Path.Direction.CW);
+        else shape.addRect(selection,Path.Direction.CW);
+        Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setColor(Color.WHITE);
+        if(selectionInverted){
+            mc.drawColor(Color.WHITE);
+            edge.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        }
+        if(selectionFeather>0)edge.setMaskFilter(new BlurMaskFilter(selectionFeather,BlurMaskFilter.Blur.NORMAL));
+        mc.drawPath(shape,edge);
+        return mask;
+    }
+    private void applySelectionFill(Bitmap target,int color,boolean clear){
+        int width=target.getWidth(),height=target.getHeight();
+        if((long)width*height>12000000L){toast("Feathered selection operations are limited to 12 megapixels.");return;}
+        Bitmap mask=buildSelectionMask(width,height);
+        int[] pixels=new int[width*height],coverage=new int[width*height];
+        target.getPixels(pixels,0,width,0,0,width,height);
+        mask.getPixels(coverage,0,width,0,0,width,height);
+        mask.recycle();
+        for(int i=0;i<pixels.length;i++){
+            int cov=Color.alpha(coverage[i]);
+            if(cov==0)continue;
+            int dst=pixels[i],da=Color.alpha(dst);
+            if(clear){
+                pixels[i]=Color.argb(da*(255-cov)/255,Color.red(dst),Color.green(dst),Color.blue(dst));
+            }else{
+                int sa=Color.alpha(color)*cov/255;
+                if(sa==0)continue;
+                int outA=sa+da*(255-sa)/255;
+                if(outA==0){pixels[i]=Color.TRANSPARENT;continue;}
+                int r=(Color.red(color)*sa+Color.red(dst)*da*(255-sa)/255)/outA;
+                int g=(Color.green(color)*sa+Color.green(dst)*da*(255-sa)/255)/outA;
+                int b=(Color.blue(color)*sa+Color.blue(dst)*da*(255-sa)/255)/outA;
+                pixels[i]=Color.argb(outA,r,g,b);
+            }
+        }
+        target.setPixels(pixels,0,width,0,0,width,height);
+    }
+    private void fillSelection(){
+        if(!valid())return;if(selection==null){toast("Create a selection first.");return;}
+        Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}
+        checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;
+        applySelectionFill(target,editMask?Color.WHITE:brushColor,false);
+        saveProject();canvasView.invalidate();status.setText(selectionFeather>0?"Feathered selection filled":"Selection filled with foreground color");
+    }
+    private void clearSelectionPixels(){
+        if(!valid())return;if(selection==null){toast("Create a selection first.");return;}
+        Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}
+        checkpoint();Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;
+        applySelectionFill(target,Color.TRANSPARENT,true);
+        saveProject();canvasView.invalidate();status.setText(selectionFeather>0?"Feathered selection cleared":"Selected pixels cleared");
+    }
+    private void alphaToSelection(){
+        if(!valid())return;Layer layer=layers.get(selected);
+        Bitmap source=maskedBitmap(layer);int width=source.getWidth(),height=source.getHeight();
+        if((long)width*height>12000000L){source.recycle();toast("Alpha selection is limited to 12 megapixels.");return;}
+        int[] pixels=new int[width*height];source.getPixels(pixels,0,width,0,0,width,height);source.recycle();
+        Path path=new Path();int minX=width,minY=height,maxX=-1,maxY=-1;
+        for(int y=0;y<height;y++){
+            int x=0;
+            while(x<width){
+                while(x<width&&Color.alpha(pixels[y*width+x])<8)x++;
+                int left=x;
+                while(x<width&&Color.alpha(pixels[y*width+x])>=8)x++;
+                if(x>left){path.addRect(left,y,x,y+1,Path.Direction.CW);minX=Math.min(minX,left);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y+1);}
+            }
+        }
+        if(maxX<0){toast("The active layer has no visible pixels.");return;}
+        selectionPath=path;selection=new RectF(minX,minY,maxX,maxY);ellipseSelection=false;
+        selectionInverted=false;selectionMode=false;polygonSelectionMode=false;freeLassoMode=false;fuzzyArmed=false;
+        canvasView.invalidate();status.setText("Selection loaded from layer alpha • transparent pixels excluded");
+    }
+    private void invertLayerAlpha(){
+        if(!valid())return;Layer layer=layers.get(selected);
+        if(layer.locked){toast("Unlock this layer first.");return;}
+        Bitmap target=layer.bitmap;int width=target.getWidth(),height=target.getHeight();
+        if((long)width*height>12000000L){toast("Alpha inversion is limited to 12 megapixels.");return;}
+        checkpoint();int[] pixels=new int[width*height];target.getPixels(pixels,0,width,0,0,width,height);
+        for(int i=0;i<pixels.length;i++){int p=pixels[i];pixels[i]=Color.argb(255-Color.alpha(p),Color.red(p),Color.green(p),Color.blue(p));}
+        target.setPixels(pixels,0,width,0,0,width,height);saveProject();canvasView.invalidate();status.setText("Layer alpha inverted • RGB channels preserved");
+    }
     private void floodFill(int sx,int sy){if(!validQuiet())return;Layer l=layers.get(selected);if(l.locked){toast("Unlock this layer first.");return;}Bitmap target=(editMask&&l.mask!=null)?l.mask:l.bitmap;int w=target.getWidth(),h=target.getHeight();if((long)w*h>12000000L){toast("Bucket fill is limited to 12 megapixels for memory safety.");return;}sx=Math.max(0,Math.min(w-1,sx));sy=Math.max(0,Math.min(h-1,sy));if(selection!=null&&!insideSelection(sx+.5f,sy+.5f)){toast("Tap inside the active selection.");return;}int[] pixels=new int[w*h];target.getPixels(pixels,0,w,0,0,w,h);int start=sy*w+sx,old=pixels[start],replacement=editMask?Color.WHITE:brushColor;if(old==replacement)return;int tolerance=28,head=0,tail=0;int[] queue=new int[pixels.length];boolean[] seen=new boolean[pixels.length];queue[tail++]=start;seen[start]=true;while(head<tail){int idx=queue[head++],px=idx%w,py=idx/w,col=pixels[idx];if(Math.abs(Color.red(col)-Color.red(old))>tolerance||Math.abs(Color.green(col)-Color.green(old))>tolerance||Math.abs(Color.blue(col)-Color.blue(old))>tolerance||Math.abs(Color.alpha(col)-Color.alpha(old))>tolerance)continue;if(selection!=null&&!insideSelection(px+.5f,py+.5f))continue;pixels[idx]=replacement;if(px>0&&!seen[idx-1]){seen[idx-1]=true;queue[tail++]=idx-1;}if(px+1<w&&!seen[idx+1]){seen[idx+1]=true;queue[tail++]=idx+1;}if(py>0&&!seen[idx-w]){seen[idx-w]=true;queue[tail++]=idx-w;}if(py+1<h&&!seen[idx+w]){seen[idx+w]=true;queue[tail++]=idx+w;}}checkpoint();target.setPixels(pixels,0,w,0,0,w,h);saveProject();canvasView.invalidate();status.setText("Bucket fill applied • tolerance 28");}
     private void pickBase(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_BASE);}
     private void pickLayer(){if(layers.isEmpty()){toast("Open a base image first.");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_LAYER);}
