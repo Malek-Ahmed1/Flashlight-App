@@ -129,17 +129,18 @@ public class PhotoStudioActivity extends Activity {
         else if("Transform".equals(tab))addGridRows(content,new String[][]{{"Free Transform",},{"Perspective",},{"Skew",},{"Warp",},{"Rotate",},{"Rotate −90",},{"Rotate 180",},{"Flip H",},{"Flip V",},{"Scale −",},{"Scale +",},{"Fit",},{"Move layer up",},{"Move layer down",},{"Move layer top",},{"Reset transform",}},new Runnable[]{this::freeTransformDialog,()->transformModeDialog(1),()->transformModeDialog(2),()->transformModeDialog(3),this::rotateLayer,this::rotateLayerLeft,this::rotateLayer180,()->flipLayer(true,false),()->flipLayer(false,true),()->scaleLayer(.9f),()->scaleLayer(1.1f),this::fitLayer,()->moveLayerTop(),()->{if(valid())moveLayerDown(selected);},this::moveLayerTop,this::fitLayer});
         else if("Workspace".equals(tab))addGridRows(content,new String[][]{{"Guides",},{"Rulers",},{"Grid",},{"Snap",},{"Advanced Picker",},{"Gradient Mask",},{"Mask Feather",},{"Add mask",},{"Edit mask",},{"Invert mask",},{"Apply mask",},{"Remove mask",},{"Group Layers",},{"Ungroup",},{"Group Toggle",},{"Layer effects",},{"Layer properties",},{"Blend mode",},{"Duplicate",},{"Merge down",},{"Rename",}},new Runnable[]{this::guidesDialog,()->{showRulers=!showRulers;saveProject();canvasView.invalidate();},()->{showGrid=!showGrid;saveProject();canvasView.invalidate();},()->{snapEnabled=!snapEnabled;saveProject();status.setText("Snap "+(snapEnabled?"enabled":"disabled"));},this::advancedColorPicker,this::gradientMaskDialog,this::maskFeatherDialog,this::addMask,this::toggleMaskEdit,this::invertMask,this::applyMask,this::removeMask,this::groupSelectedLayers,this::ungroupSelectedLayer,this::toggleSelectedGroup,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::duplicateLayer,this::mergeDown,this::renameLayer});
     }
-    private LinearLayout leftToolbox, rightDock, rightDockContent, menuStrip;
+    private LinearLayout leftToolbox, rightDock, rightDockContent, menuStrip, topBar;
     private FrameLayout mainWorkspace;
     private View leftDockTabs;
     private boolean theaterMode=false;
+    private TextView theaterExitButton;
     private String activeRightDock="Advanced";
 
     private void buildUi(){
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(4),dp(3),dp(4),dp(3));root.setBackgroundColor(BG);
 
         // GIMP-inspired editor chrome: application menu, tool options, toolbox, canvas and dockable panels.
-        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
+        topBar=row();LinearLayout header=topBar;header.setGravity(Gravity.CENTER_VERTICAL);
         Button back=btn("‹",false);back.setTextSize(24);header.addView(back,new LinearLayout.LayoutParams(dp(38),dp(42)));back.setOnClickListener(v->finish());
         TextView title=label("KABOAS NOVA  /  PHOTO STUDIO",12,WHITE);title.setTypeface(null,1);header.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
         Button undoBtn=btn("↶",false);header.addView(undoBtn,new LinearLayout.LayoutParams(dp(38),dp(38)));undoBtn.setOnClickListener(v->undo());
@@ -176,10 +177,13 @@ public class PhotoStudioActivity extends Activity {
         String[] dockNames={"Advanced","Project","Layers","Brushes","History","Display"};
         for(String tab:dockNames){Button b=btn(tab,false);b.setTextSize(9);b.setMinHeight(dp(34));b.setPadding(dp(4),0,dp(4),0);dockTabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->showRightDock(tab));}
         rightDock.addView(dockTabs,new LinearLayout.LayoutParams(-1,dp(36)));
+        ScrollView dockScroll=new ScrollView(this);dockScroll.setFillViewport(false);
         rightDockContent=new LinearLayout(this);rightDockContent.setOrientation(1);rightDockContent.setPadding(dp(2),dp(3),dp(2),dp(2));
-        rightDock.addView(rightDockContent,new LinearLayout.LayoutParams(-1,0,1));
+        dockScroll.addView(rightDockContent);rightDock.addView(dockScroll,new LinearLayout.LayoutParams(-1,0,1));
         workRow.addView(rightDock,new LinearLayout.LayoutParams(dp(204),-1));
         mainWorkspace.addView(workRow,new FrameLayout.LayoutParams(-1,-1));
+        theaterExitButton=label("✕  Exit Theater",11,WHITE);theaterExitButton.setPadding(dp(10),dp(7),dp(10),dp(7));theaterExitButton.setBackground(bg(PANEL,10));theaterExitButton.setVisibility(View.GONE);theaterExitButton.setOnClickListener(v->toggleTheater());
+        FrameLayout.LayoutParams theaterExitParams=new FrameLayout.LayoutParams(-2,dp(38),Gravity.TOP|Gravity.RIGHT);theaterExitParams.setMargins(0,dp(8),dp(8),0);mainWorkspace.addView(theaterExitButton,theaterExitParams);
         root.addView(mainWorkspace,new LinearLayout.LayoutParams(-1,0,1));
 
         toolOptionsPanel=new LinearLayout(this);toolOptionsPanel.setOrientation(1);toolOptionsPanel.setPadding(dp(8),dp(3),dp(8),dp(3));toolOptionsPanel.setBackground(bg(PANEL,9));
@@ -223,6 +227,20 @@ public class PhotoStudioActivity extends Activity {
         for(int i=0;i<box.getChildCount();i++)box.getChildAt(i).setTag(d);d.show();
     }
 
+    private void addDockRows(LinearLayout host,String[][] names,Runnable[] actions){
+        for(int i=0;i<names.length;i++){
+            final Runnable action=actions[i];
+            final String title=names[i][0];
+            Button item=btn("▣   "+title,false);
+            item.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+            item.setPadding(dp(10),0,dp(8),0);
+            item.setOnClickListener(v->{workspaceToolName.setText("TOOL OPTIONS  •  "+title);action.run();});
+            host.addView(item,new LinearLayout.LayoutParams(-1,dp(42)));
+            View separator=new View(this);separator.setBackgroundColor(Color.argb(35,255,255,255));
+            host.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));
+        }
+    }
+
     private void showRightDock(String tab){
         activeRightDock=tab;rightDockContent.removeAllViews();
         TextView heading=label(tab.toUpperCase(Locale.US)+"  •  DOCK",10,ACCENT);heading.setTypeface(null,1);rightDockContent.addView(heading,new LinearLayout.LayoutParams(-1,dp(23)));
@@ -230,27 +248,29 @@ public class PhotoStudioActivity extends Activity {
             ScrollView sc=new ScrollView(this);sc.addView(layersPanel);rightDockContent.addView(sc,new LinearLayout.LayoutParams(-1,0,1));refresh();return;
         }
         if("Advanced".equals(tab)){
-            addGridRows(rightDockContent,new String[][]{{"Tool Options"},{"Brush Presets"},{"Brush Settings"},{"Advanced Picker"},{"Color"},{"Layer Effects"},{"Layer Properties"},{"Blend Mode"},{"Guides"},{"Grid"},{"Snap"}},new Runnable[]{()->{workspaceToolName.setText("TOOL OPTIONS  •  selected tool");},this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker,this::chooseColor,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::guidesDialog,()->{showGrid=!showGrid;canvasView.invalidate();},()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}});
+            addDockRows(rightDockContent,new String[][]{{"Tool Options"},{"Brush Presets"},{"Brush Settings"},{"Advanced Picker"},{"Color"},{"Layer Effects"},{"Layer Properties"},{"Blend Mode"},{"Guides"},{"Grid"},{"Snap"}},new Runnable[]{()->{workspaceToolName.setText("TOOL OPTIONS  •  selected tool");},this::brushPresetsDialog,this::brushSettingsDialog,this::advancedColorPicker,this::chooseColor,this::layerEffectsDialog,this::layerProperties,this::chooseBlend,this::guidesDialog,()->{showGrid=!showGrid;canvasView.invalidate();},()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));}});
         }else if("Project".equals(tab)){
             TextView info=label("CURRENT PROJECT",10,WHITE);rightDockContent.addView(info);rightDockContent.addView(label("Kaboas Nova • Photo Studio",10,MUTED));
             rightDockContent.addView(label("Layers: "+layers.size()+"   Selected: "+(selected>=0?selected+1:"—"),10,MUTED));
-            addGridRows(rightDockContent,new String[][]{{"Open Image"},{"Import Layer"},{"New Layer"},{"Save Project"},{"Export Image"},{"Project Settings"}},new Runnable[]{this::pickBase,this::pickLayer,this::newPaintLayer,this::saveProject,this::exportDialog,()->toast("Project settings are stored with the editable project.")});
+            addDockRows(rightDockContent,new String[][]{{"Open Image"},{"Import Layer"},{"New Layer"},{"Save Project"},{"Export Image"},{"Project Settings"}},new Runnable[]{this::pickBase,this::pickLayer,this::newPaintLayer,this::saveProject,this::exportDialog,()->toast("Project settings are stored with the editable project.")});
         }else if("Brushes".equals(tab)){
-            addGridRows(rightDockContent,new String[][]{{"Brush Presets"},{"Brush Settings"},{"Brush Size"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"}},new Runnable[]{this::brushPresetsDialog,this::brushSettingsDialog,this::brushSettingsDialog,()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3)});
+            addDockRows(rightDockContent,new String[][]{{"Brush Presets"},{"Brush Settings"},{"Brush Size"},{"Airbrush"},{"Smudge"},{"Dodge"},{"Burn"}},new Runnable[]{this::brushPresetsDialog,this::brushSettingsDialog,this::brushSettingsDialog,()->activatePaintMode(4),()->activatePaintMode(1),()->activatePaintMode(2),()->activatePaintMode(3)});
             rightDockContent.addView(label("Brush dynamics • size / opacity / hardness / spacing",9,MUTED));
         }else if("History".equals(tab)){
             rightDockContent.addView(label("UNDO HISTORY",10,WHITE));rightDockContent.addView(label("Undo steps: "+undo.size(),10,MUTED));rightDockContent.addView(label("Redo steps: "+redo.size(),10,MUTED));
-            addGridRows(rightDockContent,new String[][]{{"Undo"},{"Redo"},{"Clear History"}},new Runnable[]{this::undo,this::redo,()->{undo.clear();redo.clear();status.setText("Undo history cleared");}});
+            addDockRows(rightDockContent,new String[][]{{"Undo"},{"Redo"},{"Clear History"}},new Runnable[]{this::undo,this::redo,()->{undo.clear();redo.clear();status.setText("Undo history cleared");}});
         }else if("Display".equals(tab)){
-            addGridRows(rightDockContent,new String[][]{{"Theater Mode"},{"Rulers"},{"Grid"},{"Guides"},{"Snap"},{"Fit Canvas"},{"Dark Theme"}},new Runnable[]{this::toggleTheater,()->{showRulers=!showRulers;canvasView.invalidate();},()->{showGrid=!showGrid;canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));},this::fitLayer,()->toast("Dark workspace theme is active.")});
+            addDockRows(rightDockContent,new String[][]{{"Theater Mode"},{"Rulers"},{"Grid"},{"Guides"},{"Snap"},{"Fit Canvas"},{"Dark Theme"}},new Runnable[]{this::toggleTheater,()->{showRulers=!showRulers;canvasView.invalidate();},()->{showGrid=!showGrid;canvasView.invalidate();},this::guidesDialog,()->{snapEnabled=!snapEnabled;status.setText("Snap "+(snapEnabled?"on":"off"));},this::fitLayer,()->toast("Dark workspace theme is active.")});
         }
     }
 
     private void toggleTheater(){
         theaterMode=!theaterMode;
         int visibility=theaterMode?View.GONE:View.VISIBLE;
-        menuStrip.setVisibility(visibility);leftToolbox.setVisibility(visibility);rightDock.setVisibility(visibility);toolOptionsPanel.setVisibility(visibility);
+        topBar.setVisibility(visibility);menuStrip.setVisibility(visibility);dimensions.setVisibility(visibility);
+        leftToolbox.setVisibility(visibility);rightDock.setVisibility(visibility);toolOptionsPanel.setVisibility(visibility);
         status.setVisibility(theaterMode?View.GONE:View.VISIBLE);
+        theaterExitButton.setVisibility(theaterMode?View.VISIBLE:View.GONE);
         status.setText(theaterMode?"Theater mode":"Standard dock workspace");
     }
 
