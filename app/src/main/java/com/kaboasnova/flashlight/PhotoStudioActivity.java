@@ -112,7 +112,7 @@ public class PhotoStudioActivity extends Activity {
         LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);item.setPadding(dp(3),dp(5),dp(3),dp(4));item.setBackground(bg(PANEL2,10));item.setContentDescription(title);
         ToolIcon glyph=new ToolIcon(this,toolIcon(title));item.addView(glyph,new LinearLayout.LayoutParams(-1,dp(28)));
         TextView caption=label(title,10,WHITE);caption.setGravity(Gravity.CENTER);caption.setMaxLines(2);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);item.addView(caption,new LinearLayout.LayoutParams(-1,dp(29)));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(62),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(item,p);item.setOnClickListener(v->{if(workspaceToolName!=null)workspaceToolName.setText("TOOL OPTIONS  •  "+title);action.run();canvasView.invalidate();});
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(62),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(item,p);item.setOnClickListener(v->{showToolOptions(title);action.run();canvasView.invalidate();});
     }
     private void addGridRows(LinearLayout host,String[][] names,Runnable[] actions){
         LinearLayout line=null;for(int i=0;i<names.length;i++){if(i%5==0){line=row();host.addView(line,new LinearLayout.LayoutParams(-1,dp(66)));}final Runnable action=actions[i];addGridAction(line,names[i][0],action);}
@@ -188,9 +188,7 @@ public class PhotoStudioActivity extends Activity {
 
         toolOptionsPanel=new LinearLayout(this);toolOptionsPanel.setOrientation(1);toolOptionsPanel.setPadding(dp(8),dp(3),dp(8),dp(3));toolOptionsPanel.setBackground(bg(PANEL,9));
         workspaceToolName=label("TOOL OPTIONS  •  Brush",10,ACCENT);workspaceToolName.setTypeface(null,1);toolOptionsPanel.addView(workspaceToolName,new LinearLayout.LayoutParams(-1,dp(18)));
-        addBrushOption(toolOptionsPanel,"Size",1,240,(int)brushSize,v->brushSize=v);
-        addBrushOption(toolOptionsPanel,"Opacity",1,100,Math.round(brushOpacity*100),v->brushOpacity=v/100f);
-        addBrushOption(toolOptionsPanel,"Hardness",1,100,Math.round(brushHardness),v->brushHardness=v);
+        showToolOptions("Brush");
         root.addView(toolOptionsPanel,new LinearLayout.LayoutParams(-1,dp(105)));
         status=label("Ready  •  GIMP-style dock workspace",10,MUTED);root.addView(status,new LinearLayout.LayoutParams(-1,dp(19)));
         layersPanel=new LinearLayout(this);
@@ -234,7 +232,7 @@ public class PhotoStudioActivity extends Activity {
             Button item=btn("▣   "+title,false);
             item.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
             item.setPadding(dp(10),0,dp(8),0);
-            item.setOnClickListener(v->{workspaceToolName.setText("TOOL OPTIONS  •  "+title);action.run();});
+            item.setOnClickListener(v->{showToolOptions(title);action.run();});
             host.addView(item,new LinearLayout.LayoutParams(-1,dp(42)));
             View separator=new View(this);separator.setBackgroundColor(Color.argb(35,255,255,255));
             host.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));
@@ -277,6 +275,30 @@ public class PhotoStudioActivity extends Activity {
     private void addBrushOption(LinearLayout parent,String title,int min,int max,int initial,java.util.function.IntConsumer changed){
         LinearLayout line=row();TextView name=label(title,10,MUTED);line.addView(name,new LinearLayout.LayoutParams(dp(86),dp(30)));SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(Math.max(0,Math.min(max-min,initial-min)));line.addView(bar,new LinearLayout.LayoutParams(0,dp(30),1));TextView value=label(String.valueOf(initial),10,WHITE);line.addView(value,new LinearLayout.LayoutParams(dp(36),dp(30)));bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){boolean changedOnce;public void onStartTrackingTouch(SeekBar b){if(!changedOnce){checkpoint();changedOnce=true;}}public void onStopTrackingTouch(SeekBar b){if(changedOnce)saveProject();}public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(String.valueOf(v));changed.accept(v);}});parent.addView(line);
     }
+    private void showToolOptions(String tool){
+        if(toolOptionsPanel==null)return;
+        toolOptionsPanel.removeAllViews();
+        workspaceToolName=label("TOOL OPTIONS  •  "+tool.toUpperCase(Locale.US),10,ACCENT);
+        workspaceToolName.setTypeface(null,1);
+        toolOptionsPanel.addView(workspaceToolName,new LinearLayout.LayoutParams(-1,dp(18)));
+        String t=tool.toLowerCase(Locale.US);
+        if(t.contains("brush")||t.contains("pencil")||t.contains("eraser")||t.contains("airbrush")||t.contains("smudge")||t.contains("dodge")||t.contains("burn")||t.contains("clone")){
+            addBrushOption(toolOptionsPanel,"Size",1,240,(int)brushSize,v->brushSize=v);
+            addBrushOption(toolOptionsPanel,"Opacity",1,100,Math.round(brushOpacity*100),v->brushOpacity=v/100f);
+            addBrushOption(toolOptionsPanel,"Hardness",1,100,Math.round(brushHardness),v->brushHardness=v);
+        }else if(t.contains("select")||t.contains("lasso")){
+            addBrushOption(toolOptionsPanel,"Feather",0,100,Math.round(selectionFeather),v->selectionFeather=v);
+            Button refine=btn("Refine Selection",false);toolOptionsPanel.addView(refine,new LinearLayout.LayoutParams(-1,dp(34)));refine.setOnClickListener(v->selectionRefineDialog());
+        }else if(t.contains("text")){
+            Button edit=btn("Edit Text Properties",false);toolOptionsPanel.addView(edit,new LinearLayout.LayoutParams(-1,dp(34)));edit.setOnClickListener(v->editTextLayer());
+        }else if(t.contains("transform")||t.contains("rotate")||t.contains("scale")||t.contains("perspective")){
+            Button handles=btn(transformHandles?"Hide Transform Handles":"Show Transform Handles",false);toolOptionsPanel.addView(handles,new LinearLayout.LayoutParams(-1,dp(34)));handles.setOnClickListener(v->{transformHandles=!transformHandles;handles.setText(transformHandles?"Hide Transform Handles":"Show Transform Handles");canvasView.invalidate();});
+        }else{
+            TextView hint=label("Options for "+tool+" • use the active tool controls and dock panels.",9,MUTED);
+            toolOptionsPanel.addView(hint,new LinearLayout.LayoutParams(-1,dp(30)));
+        }
+    }
+
     private class ToolIcon extends View {
         private final String key; private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         ToolIcon(Context context,String k){super(context);key=k;paint.setColor(ACCENT);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);}
